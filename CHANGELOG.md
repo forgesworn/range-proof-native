@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (2026-12-16)
+
+### Bug Fixes
+
+- share the prebuild loader with the test-only entry
+
+
+
 ## 0.2.1 (2026-12-16)
 
 ### Bug Fixes
