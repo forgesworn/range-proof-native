@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const native = require('../js/native.js');
 const { createRangeProofSeeded } = require('../js/testing.js');
+const codec = require('../js/codec.js');
 const vectors = JSON.parse(readFileSync(new URL('../../../vectors/range-proof-v1.json', import.meta.url)));
 
 function canonical(proof) {
@@ -64,13 +65,22 @@ checks += 2;
 assert.throws(() => native.createRangeProof(256, 0, 255), /Value is not within the specified range/);
 assert.throws(() => native.createRangeProof(1.5, 0, 255), /safe integer/);
 assert.equal(native.verifyRangeProof(live, 0, 256, 'ctx'), false);
-assert.equal(native.verifyRangeProof(live, 2.5, 255, 'ctx'), false, 'fractional bound');
+// 0.5 truncates to 0 (live.min) and 8.5 to 8 under the old coercion, so these
+// only fail now if the strictness actually holds.
+assert.equal(native.verifyRangeProof(live, 0.5, 255, 'ctx'), false, 'fractional bound');
 assert.equal(native.verifyRangeProof({ ...live, bits: 8.5 }, 0, 255, 'ctx'), false, 'fractional bits');
-assert.equal(native.verifyRangeProof(live, 0, 255, null), false, 'null context');
-checks += 6;
+assert.throws(() => native.createAgeRangeProof(25, '18+', null), /Binding context/, 'null context throws on create');
+const noCtx = native.createRangeProof(1, 0, 1);
+assert.equal(native.verifyRangeProof(noCtx, 0, 1, null), false, 'null context is not none');
+assert.throws(
+  () => codec.encodeProof({ ...live, lowerProof: new Array(33).fill(live.lowerProof[0]) }),
+  /exceed 32/,
+  'oversized arrays rejected before allocation'
+);
+assert.throws(() => native.verifyCommitment(live.commitment, 42.5, '0'.repeat(63) + '1'), /safe integer/);
+checks += 7;
 
 // Non-canonical scalars are rejected by the codec, not reduced mod N.
-const codec = require('../js/codec.js');
 assert.throws(() => codec.scalarBytes('ff'.repeat(32)), /Non-canonical/, 'codec rejects >= N');
 assert.throws(() => codec.encodeProof({ ...live, bits: 8.5 }), /bits must be an integer/, 'codec rejects fractional bits');
 

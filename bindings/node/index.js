@@ -78,11 +78,21 @@ function commit(value, blinding) {
   return native.commit(value, blinding.toString(16).padStart(64, '0'));
 }
 
+function verifyCommitment(commitment, value, blinding) {
+  // The reference throws on malformed arguments and returns false only for a
+  // commitment that does not open.
+  if (typeof commitment !== 'string') throw new Error('commitment must be a string');
+  if (!Number.isSafeInteger(value)) throw new Error('value must be a safe integer');
+  if (value < 0) throw new Error('value must be non-negative');
+  if (typeof blinding !== 'string') throw new Error('blinding must be a string');
+  return native.verifyCommitment(commitment, value, blinding);
+}
+
 module.exports = {
   createRangeProof,
   verifyRangeProof,
   createAgeRangeProof,
   verifyAgeRangeProof,
   commit,
-  verifyCommitment: native.verifyCommitment,
+  verifyCommitment,
 };

@@ -59,8 +59,10 @@ rewritten without BigInt.
 - Fiat-Shamir domain separators, the H derivation seed and the hash layout are
   fixed and must match the reference exactly. Changing any of them invalidates
   every existing proof.
-- Compressed encoding only (0x02/0x03), matching the reference's validation.
-  sec1 alone is laxer about the tag byte.
+- Proof fields are compressed-only (0x02/0x03), matching the reference's
+  validation; sec1 alone is laxer about the tag byte. The standalone
+  commitment-opening API also accepts 65-byte uncompressed points, because the
+  reference's `Point.fromHex` does, and rejects hybrid as it does.
 - `verify_range_proof` takes the commitment from the proof. Callers must anchor
   it to externally known state, exactly as the reference's documentation warns.
 

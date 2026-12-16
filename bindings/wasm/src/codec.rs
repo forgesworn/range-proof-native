@@ -252,6 +252,17 @@ mod tests {
     }
 
     #[test]
+    fn rejects_non_canonical_scalars() {
+        let mut entropy = VectorStream::new("codec");
+        let proof = create_range_proof(&mut entropy, 42, 0, 255, Some("ctx")).unwrap();
+        let mut bytes = encode_proof(&proof);
+        // sumBindingE follows three points, min, max, bits, ctxLen and "ctx".
+        let offset = 33 * 3 + 8 + 8 + 4 + 4 + 3;
+        bytes[offset..offset + 32].copy_from_slice(&range_proof::scalar::N_BE);
+        assert!(decode_proof(&bytes).is_err(), "scalar at N must be rejected, not reduced");
+    }
+
+    #[test]
     fn create_input_round_trip() {
         let mut input = Vec::new();
         input.extend_from_slice(&42u64.to_be_bytes());

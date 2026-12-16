@@ -24,7 +24,7 @@ function canonical(proof) {
     sumBindingS: proof.sumBindingS,
     commitBindingE: proof.commitBindingE,
     commitBindingS: proof.commitBindingS,
-    context: proof.context ?? null,
+    context: proof.context,
   };
 }
 
@@ -72,14 +72,28 @@ assert.throws(() => native.createRangeProof(1, 0, 1, null), /Binding context/);
 assert.equal(native.verifyRangeProof(live, 0, 256, 'ctx'), false);
 checks += 5;
 
-// Malformed metadata must not be coerced into a valid verification.
-assert.equal(native.verifyRangeProof(live, 2.5, 255, 'ctx'), false, 'fractional bound');
+// Malformed metadata must not be coerced into a valid verification. Each case
+// is chosen so that the old coercing behaviour would have returned true:
+// 0.5 truncates to live.min (0), NaN clamps to 0, 8.5 truncates to 8.
+assert.equal(native.verifyRangeProof(live, 0.5, 255, 'ctx'), false, 'fractional bound');
 assert.equal(native.verifyRangeProof({ ...live, min: NaN }, 0, 255, 'ctx'), false, 'NaN min');
 assert.equal(native.verifyRangeProof({ ...live, bits: 8.5 }, 0, 255, 'ctx'), false, 'fractional bits');
 assert.equal(native.verifyRangeProof({}, 0, 255, 'ctx'), false, 'empty object');
-assert.equal(native.verifyRangeProof(live, 0, 255, null), false, 'null context');
-assert.equal(native.verifyCommitment(live.commitment, 1.5, '0'.repeat(63) + '1'), false, 'fractional value');
-checks += 6;
+checks += 4;
+
+// An absent context is omitted, not null, and a null context is not "none".
+const noCtx = native.createRangeProof(1, 0, 1);
+assert.equal(Object.hasOwn(noCtx, 'context'), false, 'context omitted when unbound');
+assert.equal(native.verifyRangeProof(noCtx, 0, 1), true, 'contextless verifies');
+assert.equal(native.verifyRangeProof(noCtx, 0, 1, null), false, 'null context is not none');
+checks += 3;
+
+// verifyCommitment throws on malformed arguments, as the reference does.
+const c42 = native.commit(42, 1n);
+assert.throws(() => native.verifyCommitment(c42.commitment, 42.5, '0'.repeat(63) + '1'), /safe integer/);
+assert.throws(() => native.verifyCommitment(42, 42, '0'.repeat(63) + '1'), /must be a string/);
+assert.equal(native.verifyCommitment(c42.commitment, 42, '0'.repeat(63) + '1'), true);
+checks += 3;
 
 // Odd-length scalar hex is right-aligned, as BigInt('0x'+hex) is.
 for (const [blinding, expected] of [[1n, true], [16n, false]]) {

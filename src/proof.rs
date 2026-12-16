@@ -18,6 +18,11 @@ use crate::stream::{random_scalar, Entropy};
 /// Maximum binding context length in bytes.
 pub const MAX_CONTEXT_BYTES: usize = 1024;
 
+/// The reference only admits JavaScript safe integers, so the core does too:
+/// a bound the bindings cannot express in an f64 would yield proofs they could
+/// never verify.
+pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     InvalidInput(&'static str),
@@ -206,7 +211,9 @@ fn verify_bit(proof: &BitProof, context: &[u8]) -> bool {
     let h = generator_h();
 
     // R0 = s0*H + e0*C,  R1 = s1*H + e1*(C - G).
-    // Both scalars are public here, so the shared doubling chain is safe.
+    // k256's single multiplication is itself a one-term linear combination, so
+    // this uses the same constant-time machinery; two terms simply share the
+    // doubling chain.
     let r0 = ProjectivePoint::lincomb(&h, &v.s0, &c, &v.e0);
     let r1 = ProjectivePoint::lincomb(&h, &v.s1, &(c - g), &v.e1);
 
@@ -249,6 +256,9 @@ pub fn create_range_proof(
     max: u64,
     binding_context: Option<&str>,
 ) -> Result<Proof, Error> {
+    if value > MAX_SAFE_INTEGER || min > MAX_SAFE_INTEGER || max > MAX_SAFE_INTEGER {
+        return Err(Error::InvalidInput("Range proof values must be safe integers"));
+    }
     if max < min {
         return Err(Error::InvalidInput("Maximum must be >= minimum"));
     }
@@ -441,6 +451,26 @@ mod tests {
         assert!(verify_range_proof(&proof, 0, 255, Some("ctx")));
         assert!(!verify_range_proof(&proof, 0, 255, Some("other")));
         assert!(!verify_range_proof(&proof, 0, 255, None));
+    }
+
+    struct FailingEntropy;
+
+    impl Entropy for FailingEntropy {
+        fn draw(&mut self) -> Result<[u8; 32], Error> {
+            Err(Error::EntropyUnavailable)
+        }
+    }
+
+    #[test]
+    fn entropy_failure_returns_an_error() {
+        let result = create_range_proof(&mut FailingEntropy, 1, 0, 1, None);
+        assert!(matches!(result, Err(Error::EntropyUnavailable)));
+    }
+
+    #[test]
+    fn rejects_values_beyond_safe_integers() {
+        let mut entropy = VectorStream::new("bounds");
+        assert!(create_range_proof(&mut entropy, 1, 0, MAX_SAFE_INTEGER + 1, None).is_err());
     }
 
     #[test]

@@ -76,7 +76,12 @@ function commit(value, blinding) {
 }
 
 function verifyCommitment(commitment, value, blinding) {
-  if (!Number.isSafeInteger(value)) return false;
+  // The reference throws on malformed arguments and returns false only for a
+  // commitment that does not open.
+  if (typeof commitment !== 'string') throw new Error('commitment must be a string');
+  if (!Number.isSafeInteger(value)) throw new Error('value must be a safe integer');
+  if (value < 0) throw new Error('value must be non-negative');
+  if (typeof blinding !== 'string') throw new Error('blinding must be a string');
   try {
     return wasm.verify_commitment(commitment, value, codec.scalarBytes(blinding));
   } catch {

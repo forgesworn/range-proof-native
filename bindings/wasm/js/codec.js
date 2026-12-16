@@ -65,7 +65,10 @@ function concat(parts) {
 }
 
 function contextBytes(context) {
-  if (context === undefined || context === null || context === '') return new Uint8Array(0);
+  // Only undefined and '' mean "no context", as in the reference. null must
+  // throw: silently producing an unbound proof is worse than failing.
+  if (context === undefined || context === '') return new Uint8Array(0);
+  if (typeof context !== 'string') throw new TypeError('Binding context must be a string');
   const bytes = encoder.encode(context);
   if (bytes.length > 1024) throw new Error('Binding context exceeds maximum length (1024 bytes)');
   return bytes;
@@ -87,6 +90,15 @@ function encodeBitProof(bit) {
 }
 
 function encodeProof(proof) {
+  if (proof === null || typeof proof !== 'object') throw new TypeError('proof must be an object');
+  if (!Array.isArray(proof.lowerProof) || !Array.isArray(proof.upperProof)) {
+    throw new TypeError('proof.lowerProof and proof.upperProof must be arrays');
+  }
+  // Bound the arrays before building a buffer: a hostile object must not make
+  // this allocate 161 bytes per element before Rust rejects the length.
+  if (proof.lowerProof.length > 32 || proof.upperProof.length > 32) {
+    throw new Error('proof arrays exceed 32 entries');
+  }
   const ctx = contextBytes(proof.context);
   return concat([
     pointBytes(proof.commitment),
