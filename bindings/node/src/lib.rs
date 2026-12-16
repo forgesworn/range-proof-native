@@ -1,10 +1,11 @@
 //! Node binding for `@forgesworn/range-proof`.
 //!
 //! Exposes the same surface as the TypeScript reference, with the same field
-//! names and shapes. `createRangeProofSeeded` exists for tests: it replays the
-//! golden-vector stream so the native output can be compared byte for byte.
+//! names and shapes. Verification validates its inputs strictly and returns
+//! false rather than throwing, as the reference does.
 
 use napi_derive::napi;
+use range_proof::scalar::{hex_to_scalar, to_hex};
 use range_proof::{
     commit as core_commit, create_range_proof as core_create, verify_commitment as core_verify_commitment,
     verify_range_proof as core_verify, Entropy, VectorStream,
@@ -26,7 +27,9 @@ pub struct Proof {
     pub commitment: String,
     pub min: f64,
     pub max: f64,
-    pub bits: u32,
+    /// f64, not u32: napi would silently truncate 8.5 to 8 before we could
+    /// reject it, and the reference rejects non-integer `bits`.
+    pub bits: f64,
     pub lower_proof: Vec<BitProof>,
     pub upper_proof: Vec<BitProof>,
     pub lower_commitment: String,
@@ -49,20 +52,24 @@ pub struct PedersenCommitment {
 struct OsEntropy;
 
 impl Entropy for OsEntropy {
-    fn draw(&mut self) -> [u8; 32] {
+    fn draw(&mut self) -> Result<[u8; 32], range_proof::Error> {
         let mut bytes = [0u8; 32];
-        getrandom::getrandom(&mut bytes).expect("operating system RNG failed");
-        bytes
+        getrandom::getrandom(&mut bytes).map_err(|_| range_proof::Error::EntropyUnavailable)?;
+        Ok(bytes)
+    }
+}
+
+/// A non-negative safe integer, or None.
+fn safe_int(value: f64) -> Option<u64> {
+    if value.is_finite() && value.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(&value) {
+        Some(value as u64)
+    } else {
+        None
     }
 }
 
 fn int_arg(value: f64, name: &str) -> napi::Result<u64> {
-    if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > MAX_SAFE_INTEGER {
-        return Err(napi::Error::from_reason(format!(
-            "{name} must be a non-negative safe integer"
-        )));
-    }
-    Ok(value as u64)
+    safe_int(value).ok_or_else(|| napi::Error::from_reason(format!("{name} must be a non-negative safe integer")))
 }
 
 fn to_js(proof: range_proof::Proof) -> Proof {
@@ -77,7 +84,7 @@ fn to_js(proof: range_proof::Proof) -> Proof {
         commitment: proof.commitment,
         min: proof.min as f64,
         max: proof.max as f64,
-        bits: proof.bits,
+        bits: proof.bits as f64,
         lower_proof: proof.lower_proof.into_iter().map(map_bit).collect(),
         upper_proof: proof.upper_proof.into_iter().map(map_bit).collect(),
         lower_commitment: proof.lower_commitment,
@@ -90,7 +97,14 @@ fn to_js(proof: range_proof::Proof) -> Proof {
     }
 }
 
-fn from_js(proof: &Proof) -> range_proof::Proof {
+/// Strict conversion of an untrusted proof object. Any malformed metadata
+/// must fail verification rather than be coerced into something valid.
+fn from_js(proof: &Proof) -> Option<range_proof::Proof> {
+    let min = safe_int(proof.min)?;
+    let max = safe_int(proof.max)?;
+    if !(proof.bits >= 1.0 && proof.bits <= 32.0) || proof.bits.fract() != 0.0 {
+        return None;
+    }
     let map_bit = |b: &BitProof| range_proof::BitProof {
         commitment: b.commitment.clone(),
         e0: b.e0.clone(),
@@ -98,11 +112,11 @@ fn from_js(proof: &Proof) -> range_proof::Proof {
         e1: b.e1.clone(),
         s1: b.s1.clone(),
     };
-    range_proof::Proof {
+    Some(range_proof::Proof {
         commitment: proof.commitment.clone(),
-        min: proof.min.max(0.0) as u64,
-        max: proof.max.max(0.0) as u64,
-        bits: proof.bits,
+        min,
+        max,
+        bits: proof.bits as u32,
         lower_proof: proof.lower_proof.iter().map(map_bit).collect(),
         upper_proof: proof.upper_proof.iter().map(map_bit).collect(),
         lower_commitment: proof.lower_commitment.clone(),
@@ -112,11 +126,7 @@ fn from_js(proof: &Proof) -> range_proof::Proof {
         commit_binding_e: proof.commit_binding_e.clone(),
         commit_binding_s: proof.commit_binding_s.clone(),
         context: proof.context.clone(),
-    }
-}
-
-fn err_to_napi(e: range_proof::Error) -> napi::Error {
-    napi::Error::from_reason(e.to_string())
+    })
 }
 
 /// Create a range proof proving `value` lies in `[min, max]`.
@@ -128,10 +138,11 @@ pub fn create_range_proof(value: f64, min: f64, max: f64, context: Option<String
     let mut entropy = OsEntropy;
     core_create(&mut entropy, value, min, max, context.as_deref())
         .map(to_js)
-        .map_err(err_to_napi)
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
 /// Test-only: replay the golden-vector stream instead of using the OS RNG.
+/// Exported through the `./testing` subpath, never from the package root.
 #[napi]
 pub fn create_range_proof_seeded(
     value: f64,
@@ -146,20 +157,23 @@ pub fn create_range_proof_seeded(
     let mut entropy = VectorStream::new(&seed);
     core_create(&mut entropy, value, min, max, context.as_deref())
         .map(to_js)
-        .map_err(err_to_napi)
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
-/// Verify a range proof. Never throws: malformed input returns false.
+/// Verify a range proof. Never throws and never coerces: malformed metadata
+/// returns false.
 #[napi]
 pub fn verify_range_proof(proof: Proof, expected_min: f64, expected_max: f64, expected_context: Option<String>) -> bool {
-    if expected_min < 0.0 || expected_max < 0.0 || expected_max < expected_min {
+    let (Some(expected_min), Some(expected_max)) = (safe_int(expected_min), safe_int(expected_max)) else {
+        return false;
+    };
+    if expected_max < expected_min {
         return false;
     }
-    if !expected_min.is_finite() || !expected_max.is_finite() {
+    let Some(core) = from_js(&proof) else {
         return false;
-    }
-    let core = from_js(&proof);
-    core_verify(&core, expected_min as u64, expected_max as u64, expected_context.as_deref())
+    };
+    core_verify(&core, expected_min, expected_max, expected_context.as_deref())
 }
 
 /// Create a Pedersen commitment C = value*G + blinding*H.
@@ -167,29 +181,25 @@ pub fn verify_range_proof(proof: Proof, expected_min: f64, expected_max: f64, ex
 pub fn commit(value: f64, blinding: Option<String>) -> napi::Result<PedersenCommitment> {
     let value_u64 = int_arg(value, "value")?;
     let blinding_scalar = match blinding {
-        Some(hex) => range_proof::scalar::hex_to_scalar(&hex)
-            .ok_or_else(|| napi::Error::from_reason("Blinding factor must be a canonical scalar in [0, N-1]"))?,
+        Some(hex) => hex_to_scalar(&hex)
+            .ok_or_else(|| napi::Error::from_reason("Blinding factor must be a canonical scalar in [1, N-1]"))?,
         None => {
             let mut entropy = OsEntropy;
             range_proof::stream::random_scalar(&mut entropy)
+                .map_err(|e| napi::Error::from_reason(e.to_string()))?
         }
     };
-    if blinding_scalar == range_proof::Scalar::ZERO {
-        return Err(napi::Error::from_reason("Blinding factor must be non-zero"));
-    }
-    Ok(PedersenCommitment {
-        commitment: core_commit(value_u64, &blinding_scalar),
-        blinding: range_proof::scalar::to_hex(&blinding_scalar),
-        value,
-    })
+    let commitment = core_commit(value_u64, &blinding_scalar)
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+    Ok(PedersenCommitment { commitment, blinding: to_hex(&blinding_scalar), value })
 }
 
 #[napi]
 pub fn verify_commitment(commitment: String, value: f64, blinding: String) -> bool {
-    let Ok(value) = int_arg(value, "value") else {
+    let Some(value) = safe_int(value) else {
         return false;
     };
-    let Some(scalar) = range_proof::scalar::hex_to_scalar(&blinding) else {
+    let Some(scalar) = hex_to_scalar(&blinding) else {
         return false;
     };
     core_verify_commitment(&commitment, value, &scalar)

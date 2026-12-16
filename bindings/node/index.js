@@ -3,11 +3,13 @@
 // Native implementation of @forgesworn/range-proof.
 //
 // Same API, same proof bytes. The core is synchronous, exactly like the
-// reference; the only addition is createRangeProofSeeded, which is test-only.
+// reference. Verification never throws and never coerces its inputs: anything
+// malformed returns false, as the reference does.
 
 const native = require('./range-proof.node');
 
 const DIGITS_ONLY = /^\d+$/;
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
 function parseAgeRange(ageRange) {
   if (typeof ageRange !== 'string') {
@@ -27,15 +29,39 @@ function parseAgeRange(ageRange) {
   return { min: parseInt(parts[0], 10), max: parseInt(parts[1], 10) };
 }
 
+function createRangeProof(value, min, max, bindingContext) {
+  if (bindingContext === null) {
+    // The reference throws here; passing null is a caller mistake, not "no
+    // context".
+    throw new TypeError('Binding context must be a string or omitted');
+  }
+  return native.createRangeProof(value, min, max, bindingContext);
+}
+
+function verifyRangeProof(proof, expectedMin, expectedMax, expectedBindingContext) {
+  if (expectedBindingContext === null) return false;
+  if (proof === null || typeof proof !== 'object') return false;
+  // Reject oversized arrays before napi copies them.
+  if (!Array.isArray(proof.lowerProof) || !Array.isArray(proof.upperProof)) return false;
+  if (proof.lowerProof.length > 32 || proof.upperProof.length > 32) return false;
+  try {
+    return native.verifyRangeProof(proof, expectedMin, expectedMax, expectedBindingContext);
+  } catch {
+    // A malformed proof object must not throw across the FFI boundary.
+    return false;
+  }
+}
+
 function createAgeRangeProof(age, ageRange, subjectPubkey) {
   const { min, max } = parseAgeRange(ageRange);
-  return native.createRangeProof(age, min, max, subjectPubkey);
+  return createRangeProof(age, min, max, subjectPubkey);
 }
 
 function verifyAgeRangeProof(proof, expectedAgeRange, expectedSubjectPubkey) {
+  if (expectedSubjectPubkey === null) return false;
   try {
     const { min, max } = parseAgeRange(expectedAgeRange);
-    return native.verifyRangeProof(proof, min, max, expectedSubjectPubkey);
+    return verifyRangeProof(proof, min, max, expectedSubjectPubkey);
   } catch {
     return false;
   }
@@ -45,17 +71,16 @@ function verifyAgeRangeProof(proof, expectedAgeRange, expectedSubjectPubkey) {
 function commit(value, blinding) {
   if (blinding === undefined) return native.commit(value);
   if (typeof blinding !== 'bigint') throw new Error('Blinding factor must be a bigint');
-  if (blinding < 0n || blinding >= 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n) {
+  if (blinding === 0n) throw new Error('Blinding factor must be non-zero');
+  if (blinding < 0n || blinding >= N) {
     throw new Error('Blinding factor must be a canonical scalar in [1, N-1]');
   }
-  const hex = blinding.toString(16).padStart(64, '0');
-  return native.commit(value, hex);
+  return native.commit(value, blinding.toString(16).padStart(64, '0'));
 }
 
 module.exports = {
-  createRangeProof: native.createRangeProof,
-  createRangeProofSeeded: native.createRangeProofSeeded,
-  verifyRangeProof: native.verifyRangeProof,
+  createRangeProof,
+  verifyRangeProof,
   createAgeRangeProof,
   verifyAgeRangeProof,
   commit,

@@ -39,12 +39,3 @@ export function createAgeRangeProof(age: number, ageRange: string, subjectPubkey
 export function verifyAgeRangeProof(proof: RangeProof, expectedAgeRange: string, expectedSubjectPubkey?: string): boolean;
 export function commit(value: number, blinding?: bigint): PedersenCommitment;
 export function verifyCommitment(commitment: string, value: number, blinding: string): boolean;
-
-/** Test-only: replay the golden-vector stream instead of the OS RNG. */
-export function createRangeProofSeeded(
-  value: number,
-  min: number,
-  max: number,
-  bindingContext: string | undefined,
-  seed: string
-): RangeProof;

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const native = require('../index.js');
+const { createRangeProofSeeded } = require('../testing.js');
 const vectors = JSON.parse(readFileSync(new URL('../../../vectors/range-proof-v1.json', import.meta.url)));
 
 function canonical(proof) {
@@ -30,7 +31,7 @@ function canonical(proof) {
 let checks = 0;
 
 for (const c of vectors.cases) {
-  const actual = native.createRangeProofSeeded(c.value, c.min, c.max, c.context, c.seed);
+  const actual = createRangeProofSeeded(c.value, c.min, c.max, c.context, c.seed);
   assert.deepEqual(canonical(actual), canonical(c.proof), `${c.name}: proof bytes`);
   assert.equal(native.verifyRangeProof(actual, c.min, c.max, c.context), true, `${c.name}: verifies`);
   checks += 2;
@@ -67,7 +68,26 @@ checks += 2;
 assert.throws(() => native.createRangeProof(256, 0, 255), /Value is not within the specified range/);
 assert.throws(() => native.createRangeProof(1.5, 0, 255), /safe integer/);
 assert.throws(() => native.commit(1, 0n), /non-zero/);
+assert.throws(() => native.createRangeProof(1, 0, 1, null), /Binding context/);
 assert.equal(native.verifyRangeProof(live, 0, 256, 'ctx'), false);
-checks += 4;
+checks += 5;
+
+// Malformed metadata must not be coerced into a valid verification.
+assert.equal(native.verifyRangeProof(live, 2.5, 255, 'ctx'), false, 'fractional bound');
+assert.equal(native.verifyRangeProof({ ...live, min: NaN }, 0, 255, 'ctx'), false, 'NaN min');
+assert.equal(native.verifyRangeProof({ ...live, bits: 8.5 }, 0, 255, 'ctx'), false, 'fractional bits');
+assert.equal(native.verifyRangeProof({}, 0, 255, 'ctx'), false, 'empty object');
+assert.equal(native.verifyRangeProof(live, 0, 255, null), false, 'null context');
+assert.equal(native.verifyCommitment(live.commitment, 1.5, '0'.repeat(63) + '1'), false, 'fractional value');
+checks += 6;
+
+// Odd-length scalar hex is right-aligned, as BigInt('0x'+hex) is.
+for (const [blinding, expected] of [[1n, true], [16n, false]]) {
+  const c = native.commit(13, blinding);
+  assert.equal(native.verifyCommitment(c.commitment, 13, '1'), expected, `hex "1" blinding ${blinding}`);
+  checks += 1;
+}
+assert.equal(createRangeProofSeeded(1, 0, 1, undefined, 'x') !== undefined, true, 'seeded entry point');
+checks += 1;
 
 console.log(`node binding parity: ${checks} checks passed`);

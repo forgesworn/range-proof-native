@@ -11,6 +11,8 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "testing.js",
+    "testing.d.ts",
     "range-proof.node",
     "README.md"
   ],
@@ -24,5 +26,15 @@
     "zero-knowledge",
     "rust",
     "napi"
-  ]
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "require": "./index.js"
+    },
+    "./testing": {
+      "types": "./testing.d.ts",
+      "require": "./testing.js"
+    }
+  }
 }
