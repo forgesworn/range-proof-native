@@ -11,7 +11,7 @@ use k256::{AffinePoint, ProjectivePoint, Scalar};
 use crate::hash::{
     hash_to_scalar, DOMAIN_BIT_PROOF, DOMAIN_COMMITMENT_BINDING, DOMAIN_SUM_BINDING,
 };
-use crate::point::{decode_point, encode_point, generator_g, generator_h, safe_mul};
+use crate::point::{decode_commitment_point, decode_point, encode_point, generator_g, generator_h, safe_mul};
 use crate::scalar::{hex_to_scalar, to_hex};
 use crate::stream::{random_scalar, Entropy};
 
@@ -112,7 +112,7 @@ pub fn commit(value: u64, blinding: &Scalar) -> Result<String, Error> {
 
 /// Open and verify a commitment.
 pub fn verify_commitment(commitment: &str, value: u64, blinding: &Scalar) -> bool {
-    let Some(point) = crate::scalar::decode_hex(commitment).and_then(|b| decode_point(&b)) else {
+    let Some(point) = crate::scalar::decode_hex(commitment).and_then(|b| decode_commitment_point(&b)) else {
         return false;
     };
     let expected = safe_mul(&generator_g(), &Scalar::from(value)) + safe_mul(&generator_h(), blinding);

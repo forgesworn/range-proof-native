@@ -90,4 +90,12 @@ for (const [blinding, expected] of [[1n, true], [16n, false]]) {
 assert.equal(createRangeProofSeeded(1, 0, 1, undefined, 'x') !== undefined, true, 'seeded entry point');
 checks += 1;
 
+// The reference opens uncompressed SEC1 commitments; so must we. Vector from
+// the reference: commit(42, 1n), compressed and the same point uncompressed.
+const uncompressed = '0448824204859ef853140bf68b5bb11de2aa8498e34c010f37f3b70ee6705c944efcad6af00e8a880f2363573c9165154024bc93a5196502af87dda6115a6467b3';
+const oneHex = '0'.repeat(63) + '1';
+assert.equal(native.verifyCommitment(uncompressed, 42, oneHex), true, 'uncompressed commitment');
+assert.equal(native.verifyCommitment('06' + uncompressed.slice(2), 42, oneHex), false, 'hybrid rejected');
+checks += 2;
+
 console.log(`node binding parity: ${checks} checks passed`);

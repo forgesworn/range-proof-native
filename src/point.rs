@@ -41,11 +41,15 @@ fn derive_generator_h() -> ProjectivePoint {
 /// x-coordinates, points off the curve and the identity, matching the
 /// reference's `Point.fromHex` plus `assertValidity`.
 pub fn decode_point(bytes: &[u8]) -> Option<ProjectivePoint> {
-    // Only compressed encodings are admitted, matching the reference's
+    // Proof fields are compressed only, matching the reference's
     // `^(02|03)[0-9a-f]{64}$` validation. sec1 alone is laxer about the tag.
-    if bytes.len() != 33 || (bytes[0] != 0x02 && bytes[0] != 0x03) {
+    if bytes.len() != 33 || !matches!(bytes[0], 0x02 | 0x03) {
         return None;
     }
+    decode_sec1(bytes)
+}
+
+fn decode_sec1(bytes: &[u8]) -> Option<ProjectivePoint> {
     let encoded = EncodedPoint::<Secp256k1>::from_bytes(bytes).ok()?;
     if encoded.is_identity() {
         return None;
@@ -56,6 +60,17 @@ pub fn decode_point(bytes: &[u8]) -> Option<ProjectivePoint> {
         return None;
     }
     Some(point)
+}
+
+/// Decode a point for the standalone commitment-opening API. The reference's
+/// `verifyCommitment` calls `Point.fromHex`, which accepts SEC1 compressed
+/// (33 bytes, 0x02/0x03) and uncompressed (65 bytes, 0x04) encodings; it does
+/// not accept hybrid. Proof fields stay compressed-only.
+pub fn decode_commitment_point(bytes: &[u8]) -> Option<ProjectivePoint> {
+    match (bytes.len(), bytes.first()) {
+        (33, Some(0x02) | Some(0x03)) | (65, Some(0x04)) => decode_sec1(bytes),
+        _ => None,
+    }
 }
 
 /// Compressed encoding. The identity has no SEC1 encoding; the reference
@@ -94,6 +109,21 @@ mod tests {
         // not decode (its x-coordinate is not a square); index 1 does.
         let expected = "02658e61f3466bff7696fd63b217cb98c27f9a8431364468d68450ef0d41751d60";
         assert_eq!(encode_hex(&encode_point(&h).unwrap()), expected);
+    }
+
+    #[test]
+    fn commitment_accepts_both_sec1_forms() {
+        let h = generator_h();
+        let compressed = encode_point(&h).unwrap();
+        let uncompressed = h.to_affine().to_encoded_point(false);
+        assert_eq!(decode_point(&compressed), Some(h));
+        assert_eq!(decode_point(uncompressed.as_bytes()), None, "proof fields stay compressed");
+        assert_eq!(decode_commitment_point(&compressed), Some(h));
+        assert_eq!(decode_commitment_point(uncompressed.as_bytes()), Some(h));
+        // Hybrid encodings are not accepted by the reference, so not here.
+        let mut hybrid = uncompressed.as_bytes().to_vec();
+        hybrid[0] = 0x06;
+        assert_eq!(decode_commitment_point(&hybrid), None);
     }
 
     #[test]

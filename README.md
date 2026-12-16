@@ -40,8 +40,9 @@ Same machine (M4 Max), single-threaded, light load, Node v24.14.0:
 | prove 18+ (132 range) | 89.0 ms | 1.58 ms | | |
 | verify 18+ | 114.8 ms | 1.30 ms | | |
 
-The gap comes from fixed-base work: the reference multiplies the H generator
-with a generic window-1 routine roughly 390 times per 32-bit verification. The
+The gap comes from fixed-base work: the reference performs roughly 390 scalar
+multiplications per 32-bit verification, 130 of them by H, every one through a
+generic window-1 routine. The
 wasm build gives up about 2.8x to native and still beats the reference by
 20-30x; the wasm artifact is 155 KB, 52 KB gzipped.
 
