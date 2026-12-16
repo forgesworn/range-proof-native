@@ -1,0 +1,29 @@
+name: release-native
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (native-vX.Y.Z)
+        type: string
+        required: true
+      dry-run:
+        description: Run every gate without publishing
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    uses: forgesworn/anvil/.github/workflows/release.yml@07d2b6346a641e168d82a45319b2051a10235a8b
+    with:
+      tag: ${{ inputs.tag }}
+      package-json: bindings/node/package.json
+      tag-prefix: 'native-'
+      changelog-file: bindings/node/CHANGELOG.md
+      test-command: node bindings/node/test/parity.mjs
+      dry-run: ${{ inputs.dry-run }}

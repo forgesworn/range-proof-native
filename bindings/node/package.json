@@ -1,6 +1,6 @@
 {
   "name": "@forgesworn/range-proof-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Native (Rust) implementation of @forgesworn/range-proof: same proofs, same bytes, roughly 50x faster",
   "main": "index.js",
   "types": "index.d.ts",
