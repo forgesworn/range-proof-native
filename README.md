@@ -14,6 +14,9 @@ TypeScript reference:
 - All 7 tampered vectors fail verification.
 - Commitments match the reference for fixed blinding factors.
 - A proof created by the reference verifies under both bindings.
+- Malformed metadata is rejected rather than coerced: fractional bits, NaN or
+  fractional bounds, null contexts, non-canonical scalars and malformed proof
+  objects all fail instead of passing.
 
 Layout: the core crate at the root, `bindings/node` (napi-rs) and
 `bindings/wasm` (wasm-bindgen). The core is deterministic: it never reaches for
@@ -21,7 +24,10 @@ an RNG, and callers pass entropy in through `stream::Entropy`. That keeps the
 core wasm-clean and lets the parity harness replay an identical stream.
 
 Not done yet: the `pkg-web` browser build, npm packaging and publishing, and
-CI.
+CI. The bindings also do not yet expose serializeRangeProof,
+deserializeRangeProof or the error classes, and the Node package is CommonJS
+where the reference is ESM-only; both are API-surface work rather than
+cryptography.
 
 ## Measured speed
 
@@ -29,15 +35,21 @@ Same machine (M4 Max), single-threaded, light load, Node v24.14.0:
 
 | operation | TypeScript | Rust core | Node binding | wasm |
 |---|---|---|---|---|
-| prove 32-bit range | 334.9 ms | 7.21 ms | 7.50 ms | 20.1 ms |
-| verify 32-bit range | 410.1 ms | 7.54 ms | 7.56 ms | 19.7 ms |
-| prove 18+ (132 range) | 89.0 ms | 1.96 ms | | |
-| verify 18+ | 114.8 ms | 1.99 ms | | |
+| prove 32-bit range | 333.3 ms | 5.72 ms | 5.80 ms | 16.1 ms |
+| verify 32-bit range | 408.5 ms | 4.95 ms | 4.87 ms | 13.7 ms |
+| prove 18+ (132 range) | 89.0 ms | 1.58 ms | | |
+| verify 18+ | 114.8 ms | 1.30 ms | | |
 
 The gap comes from fixed-base work: the reference multiplies the H generator
 with a generic window-1 routine roughly 390 times per 32-bit verification. The
-wasm build gives up about 2.6x to native and still beats the reference by
-16-20x; the wasm artifact is 155 KB, 52 KB gzipped.
+wasm build gives up about 2.8x to native and still beats the reference by
+20-30x; the wasm artifact is 155 KB, 52 KB gzipped.
+
+Remaining headroom, in order of value: a signed radix-16 comb table for H
+(another 25-30% of prove, but it reimplements k256's constant-time
+decomposition and needs review); Horner-style reductions already taken; and
+about 1.5 ms of the wasm gap is JavaScript hex handling in the codec that can be
+rewritten without BigInt.
 
 ## Correctness and security notes
 
