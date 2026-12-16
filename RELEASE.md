@@ -24,7 +24,9 @@ gh workflow run release.yml -f tag=vX.Y.Z
 Adding `auto-release.yml` would let anvil derive versions from the conventional
 commits on main; that is a choice, not a requirement.
 
-`@forgesworn/range-proof-native` now carries prebuilt binaries for five targets
+`@forgesworn/range-proof-native` 0.1.0 is on npm: 15 files, 3.2 MB unpacked, all
+five prebuilds included, with an integrity matching the local build exactly. It
+now carries prebuilt binaries for five targets
 in `bindings/node/prebuilds`, selected by a loader at require time, so nothing
 is compiled at install. CI runs the parity suite against the committed prebuild
 on Linux and Windows before building from source, and the macOS arm64 binary is
@@ -32,6 +34,13 @@ what the M4 itself runs. The package name does not exist on npm yet, so its
 first publish has the same manual bootstrap as the wasm package had.
 
 ## The decision for the native package
+
+Native releases are manual for now. Anvil packs from the repository root, so it
+can publish the wasm package but never `bindings/node`; until the addon has its
+own repository, releases run `scripts/publish-native.sh` and cannot carry a
+provenance attestation. Configuring a trusted publisher for it against this
+repo's `release.yml` would be wrong, because that workflow would publish the
+wasm package instead.
 
 Settled: one package with all five binaries, not one package per platform. The
 per-platform convention would need a trusted publisher and a manual first

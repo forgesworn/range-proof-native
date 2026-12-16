@@ -5,7 +5,8 @@ with `@forgesworn/range-proof`. The browser build is published as
 `@forgesworn/range-proof-wasm`.
 
 ```sh
-npm install @forgesworn/range-proof-wasm
+npm install @forgesworn/range-proof-wasm      # browser, anywhere
+npm install @forgesworn/range-proof-native    # Node, prebuilt for five targets
 ```
 
 ```js
