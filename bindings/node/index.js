@@ -7,6 +7,13 @@
 // malformed returns false, as the reference does.
 
 const native = require('./range-proof.node');
+const { RangeProofError, ValidationError, CryptoError, toRangeProofError } = require('./errors.js');
+const { makeSerializers } = require('./serialize.js');
+
+const { serializeRangeProof, deserializeRangeProof } = makeSerializers({
+  isValidCompressedPoint: native.isValidCompressedPoint,
+  isCanonicalScalarHex: native.isCanonicalScalarHex,
+});
 
 const DIGITS_ONLY = /^\d+$/;
 const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
@@ -35,7 +42,11 @@ function createRangeProof(value, min, max, bindingContext) {
     // context".
     throw new TypeError('Binding context must be a string or omitted');
   }
-  return native.createRangeProof(value, min, max, bindingContext);
+  try {
+    return native.createRangeProof(value, min, max, bindingContext);
+  } catch (error) {
+    throw toRangeProofError(error);
+  }
 }
 
 function verifyRangeProof(proof, expectedMin, expectedMax, expectedBindingContext) {
@@ -69,6 +80,14 @@ function verifyAgeRangeProof(proof, expectedAgeRange, expectedSubjectPubkey) {
 
 // The reference takes a bigint blinding factor; the binding parses hex.
 function commit(value, blinding) {
+  try {
+    return commitNative(value, blinding);
+  } catch (error) {
+    throw toRangeProofError(error);
+  }
+}
+
+function commitNative(value, blinding) {
   if (blinding === undefined) return native.commit(value);
   if (typeof blinding !== 'bigint') throw new Error('Blinding factor must be a bigint');
   if (blinding === 0n) throw new Error('Blinding factor must be non-zero');
@@ -93,6 +112,11 @@ module.exports = {
   verifyRangeProof,
   createAgeRangeProof,
   verifyAgeRangeProof,
+  serializeRangeProof,
+  deserializeRangeProof,
+  RangeProofError,
+  ValidationError,
+  CryptoError,
   commit,
   verifyCommitment,
 };

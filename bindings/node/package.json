@@ -10,7 +10,10 @@
   },
   "files": [
     "index.js",
+    "index.mjs",
     "index.d.ts",
+    "errors.js",
+    "serialize.js",
     "testing.js",
     "testing.d.ts",
     "range-proof.node",
@@ -30,6 +33,7 @@
   "exports": {
     ".": {
       "types": "./index.d.ts",
+      "import": "./index.mjs",
       "require": "./index.js"
     },
     "./testing": {

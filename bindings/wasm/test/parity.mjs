@@ -91,4 +91,23 @@ assert.equal(bomProof.context, bom, 'BOM preserved');
 assert.equal(native.verifyRangeProof(bomProof, 0, 15, bom), true, 'BOM context verifies');
 checks += 3;
 
+// Serialisation and error classes mirror the reference.
+assert.deepEqual(
+  canonical(native.deserializeRangeProof(native.serializeRangeProof(live))),
+  canonical(live),
+  'serialise round trip'
+);
+assert.throws(
+  () => native.deserializeRangeProof(JSON.stringify({ ...live, context: null })),
+  /context must be a string/,
+  'null context rejected'
+);
+try {
+  native.createRangeProof(256, 0, 255);
+  throw new Error('expected a throw');
+} catch (error) {
+  assert.ok(error instanceof native.ValidationError, 'validation error class');
+}
+checks += 3;
+
 console.log(`wasm parity: ${checks} checks passed`);

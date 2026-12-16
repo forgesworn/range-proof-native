@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+
+      - name: Core tests
+        run: cargo test --release
+
+      - name: Node binding
+        run: |
+          cargo build --release -p range-proof-node
+          cp target/release/librange_proof_node.so bindings/node/range-proof.node
+          node bindings/node/test/parity.mjs
+
+      - name: wasm binding
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.129 --locked
+          cargo build --release --target wasm32-unknown-unknown -p range-proof-wasm
+          wasm-bindgen --target nodejs --out-dir bindings/wasm/pkg-node \
+            --out-name range_proof \
+            target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
+          node bindings/wasm/test/parity.mjs

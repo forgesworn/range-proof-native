@@ -39,3 +39,10 @@ export function createAgeRangeProof(age: number, ageRange: string, subjectPubkey
 export function verifyAgeRangeProof(proof: RangeProof, expectedAgeRange: string, expectedSubjectPubkey?: string): boolean;
 export function commit(value: number, blinding?: bigint): PedersenCommitment;
 export function verifyCommitment(commitment: string, value: number, blinding: string): boolean;
+
+export class RangeProofError extends Error {}
+export class ValidationError extends RangeProofError {}
+export class CryptoError extends RangeProofError {}
+
+export function serializeRangeProof(proof: RangeProof): string;
+export function deserializeRangeProof(json: string): RangeProof;

@@ -5,6 +5,13 @@
 
 const wasm = require('../pkg-node/range_proof.js');
 const codec = require('./codec.js');
+const { RangeProofError, ValidationError, CryptoError, toRangeProofError } = require('./errors.js');
+const { makeSerializers } = require('./serialize.js');
+
+const { serializeRangeProof, deserializeRangeProof } = makeSerializers({
+  isValidCompressedPoint: wasm.is_valid_compressed_point,
+  isCanonicalScalarHex: wasm.is_canonical_scalar_hex,
+});
 
 const DIGITS_ONLY = /^\d+$/;
 
@@ -31,8 +38,12 @@ function bytesToBigInt(bytes) {
 }
 
 function createRangeProof(value, min, max, context) {
-  const encoded = wasm.create_range_proof(codec.encodeCreateInput(value, min, max, context));
-  return codec.decodeProof(encoded);
+  try {
+    const encoded = wasm.create_range_proof(codec.encodeCreateInput(value, min, max, context));
+    return codec.decodeProof(encoded);
+  } catch (error) {
+    throw toRangeProofError(error);
+  }
 }
 
 function verifyRangeProof(proof, expectedMin, expectedMax, expectedContext) {
@@ -65,6 +76,14 @@ function verifyAgeRangeProof(proof, expectedAgeRange, expectedSubjectPubkey) {
 }
 
 function commit(value, blinding) {
+  try {
+    return commitNative(value, blinding);
+  } catch (error) {
+    throw toRangeProofError(error);
+  }
+}
+
+function commitNative(value, blinding) {
   const scalar = blinding === undefined ? bytesToBigInt(wasm.random_scalar()) : blinding;
   if (typeof scalar !== 'bigint') throw new Error('Blinding factor must be a bigint');
   const commitment = wasm.commit(codec.encodeCommitInput(value, scalar));
@@ -96,4 +115,9 @@ module.exports = {
   verifyAgeRangeProof,
   commit,
   verifyCommitment,
+  serializeRangeProof,
+  deserializeRangeProof,
+  RangeProofError,
+  ValidationError,
+  CryptoError,
 };

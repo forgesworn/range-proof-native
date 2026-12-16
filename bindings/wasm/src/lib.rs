@@ -112,6 +112,24 @@ fn decode_scalar(bytes: &[u8]) -> Option<range_proof::Scalar> {
     Some(range_proof::scalar::reduce_bytes(&array))
 }
 
+/// True for a 33-byte compressed SEC1 point that decodes and is on the curve.
+#[wasm_bindgen]
+pub fn is_valid_compressed_point(hex: &str) -> bool {
+    if hex.len() != 66 || !(hex.starts_with("02") || hex.starts_with("03")) {
+        return false;
+    }
+    let Some(bytes) = range_proof::scalar::decode_hex(hex) else {
+        return false;
+    };
+    range_proof::point::decode_point(&bytes).is_some()
+}
+
+/// True for exactly 64 hex digits denoting a canonical scalar (< N).
+#[wasm_bindgen]
+pub fn is_canonical_scalar_hex(hex: &str) -> bool {
+    range_proof::scalar::is_scalar_hex_64(hex) && hex_to_scalar(hex).is_some()
+}
+
 /// Parses a 64-character hex scalar, for bindings that take hex from JS.
 #[wasm_bindgen]
 pub fn parse_scalar_hex(hex: &str) -> Option<Vec<u8>> {

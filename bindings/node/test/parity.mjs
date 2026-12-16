@@ -112,4 +112,42 @@ assert.equal(native.verifyCommitment(uncompressed, 42, oneHex), true, 'uncompres
 assert.equal(native.verifyCommitment('06' + uncompressed.slice(2), 42, oneHex), false, 'hybrid rejected');
 checks += 2;
 
+// Serialisation follows the reference exactly, including rejecting a null
+// context that the reference's deserialiser would refuse.
+const json = native.serializeRangeProof(live);
+assert.deepEqual(canonical(native.deserializeRangeProof(json)), canonical(live), 'serialise round trip');
+assert.deepEqual(
+  canonical(native.deserializeRangeProof(native.serializeRangeProof(noCtx))),
+  canonical(noCtx),
+  'contextless round trip omits the key'
+);
+assert.throws(() => native.deserializeRangeProof('{'), /malformed JSON/, 'bad JSON');
+assert.throws(
+  () => native.deserializeRangeProof(JSON.stringify({ ...live, context: null })),
+  /context must be a string/,
+  'null context rejected'
+);
+assert.throws(
+  () => native.deserializeRangeProof(JSON.stringify({ ...live, bits: live.bits + 1 })),
+  /bits does not match range/,
+  'inconsistent bits rejected'
+);
+checks += 5;
+
+// Error hierarchy matches the reference.
+try {
+  native.createRangeProof(256, 0, 255);
+  throw new Error('expected a throw');
+} catch (error) {
+  assert.ok(error instanceof native.ValidationError, 'validation error class');
+  assert.ok(error instanceof native.RangeProofError, 'base error class');
+}
+checks += 2;
+
+// The ESM entry exposes the same single instance.
+const esm = await import('../index.mjs');
+assert.equal(esm.ValidationError, native.ValidationError, 'ESM shares the error classes');
+assert.equal(esm.verifyRangeProof(live, 0, 255, 'ctx'), true, 'ESM entry works');
+checks += 2;
+
 console.log(`node binding parity: ${checks} checks passed`);

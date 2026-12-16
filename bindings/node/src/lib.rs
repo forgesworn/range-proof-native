@@ -194,6 +194,25 @@ pub fn commit(value: f64, blinding: Option<String>) -> napi::Result<PedersenComm
     Ok(PedersenCommitment { commitment, blinding: to_hex(&blinding_scalar), value })
 }
 
+/// True for a 33-byte compressed SEC1 point that decodes and is on the curve,
+/// matching the reference's isValidCurvePointHex.
+#[napi]
+pub fn is_valid_compressed_point(hex: String) -> bool {
+    if hex.len() != 66 || !(hex.starts_with("02") || hex.starts_with("03")) {
+        return false;
+    }
+    let Some(bytes) = range_proof::scalar::decode_hex(&hex) else {
+        return false;
+    };
+    range_proof::point::decode_point(&bytes).is_some()
+}
+
+/// True for exactly 64 hex digits denoting a canonical scalar (< N).
+#[napi]
+pub fn is_canonical_scalar_hex(hex: String) -> bool {
+    range_proof::scalar::is_scalar_hex_64(&hex) && hex_to_scalar(&hex).is_some()
+}
+
 #[napi]
 pub fn verify_commitment(commitment: String, value: f64, blinding: String) -> bool {
     let Some(value) = safe_int(value) else {

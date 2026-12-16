@@ -23,11 +23,13 @@ Layout: the core crate at the root, `bindings/node` (napi-rs) and
 an RNG, and callers pass entropy in through `stream::Entropy`. That keeps the
 core wasm-clean and lets the parity harness replay an identical stream.
 
-Not done yet: the `pkg-web` browser build, npm packaging and publishing, and
-CI. The bindings also do not yet expose serializeRangeProof,
-deserializeRangeProof or the error classes, and the Node package is CommonJS
-where the reference is ESM-only; both are API-surface work rather than
-cryptography.
+The Node package exports `serializeRangeProof`, `deserializeRangeProof` and the
+`RangeProofError`/`ValidationError`/`CryptoError` classes, and has both a
+CommonJS and an ESM entry (`index.js` and `index.mjs`) sharing one addon
+instance. CI builds and tests the core, both bindings and both parity suites.
+
+Not done yet: the `pkg-web` browser build (it needs a bundler target and a
+browser test harness) and npm packaging and publishing.
 
 ## Measured speed
 
