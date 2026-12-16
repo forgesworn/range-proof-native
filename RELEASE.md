@@ -3,12 +3,26 @@
 Neither package is published. This records what publishing requires so the
 decision is made deliberately rather than as a side effect of merging.
 
-## What is ready
+## What is published
 
-`@forgesworn/range-proof-wasm` is publishable as it stands. It is a single
-browser artifact: about 69 KB packed, no native binaries, no install script, no
-platform matrix. It passes 52 parity checks through the Node wasm build and 8
-through the browser build.
+`@forgesworn/range-proof-wasm` 0.1.1 is on npm, published through anvil with a
+SLSA provenance attestation. 0.1.0 was a one-off manual publish to claim the
+name, because npm has no pending-publisher mechanism: a trusted publisher can
+only be configured once the package exists. 0.1.1 is the first release to carry
+provenance, and every later release goes the same way.
+
+The trusted publisher is configured for repository `forgesworn/range-proof-native`
+and workflow `release.yml`, with direct publish granted (`--allow-publish`) so
+anvil does not have to stage and wait for a maintainer approval.
+
+Releases are dispatched by hand for now:
+
+```sh
+gh workflow run release.yml -f tag=vX.Y.Z
+```
+
+Adding `auto-release.yml` would let anvil derive versions from the conventional
+commits on main; that is a choice, not a requirement.
 
 `@forgesworn/range-proof-native` is built and tested, but the tarball contains a
 single `range-proof.node` for the machine that built it. Publishing that alone
