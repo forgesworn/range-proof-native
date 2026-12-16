@@ -1,0 +1,20 @@
+[package]
+name = "range-proof"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Pedersen commitment range proofs on secp256k1, byte-compatible with @forgesworn/range-proof"
+rust-version = "1.75"
+
+[dependencies]
+# Only two direct dependencies. k256 supplies constant-time field and group
+# arithmetic; sha2 supplies the Fiat-Shamir hash. No RNG crate: this core is
+# deterministic and the bindings pass entropy in from the host.
+k256 = { version = "0.13", default-features = false, features = ["arithmetic"] }
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
