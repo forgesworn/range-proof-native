@@ -42,5 +42,14 @@
       "types": "./testing.d.ts",
       "require": "./testing.js"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forgesworn/range-proof-native.git",
+    "directory": "bindings/node"
+  },
+  "publishConfig": {
+    "provenance": true,
+    "access": "public"
   }
 }
