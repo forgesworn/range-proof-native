@@ -4,8 +4,9 @@
 //! domain separator, draw order and hash input matches the reference, so a
 //! proof created here from the same nonce stream is identical.
 
-use k256::elliptic_curve::subtle::ConstantTimeEq;
-use k256::{ProjectivePoint, Scalar};
+use k256::elliptic_curve::ops::LinearCombination;
+use k256::elliptic_curve::subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
+use k256::{AffinePoint, ProjectivePoint, Scalar};
 
 use crate::hash::{
     hash_to_scalar, DOMAIN_BIT_PROOF, DOMAIN_COMMITMENT_BINDING, DOMAIN_SUM_BINDING,
@@ -22,6 +23,7 @@ pub enum Error {
     InvalidInput(&'static str),
     RangeTooLarge,
     MalformedProof(&'static str),
+    EntropyUnavailable,
 }
 
 impl core::fmt::Display for Error {
@@ -30,6 +32,7 @@ impl core::fmt::Display for Error {
             Error::InvalidInput(m) => write!(f, "{m}"),
             Error::RangeTooLarge => f.write_str("Range too large for range proof (max 2^32)"),
             Error::MalformedProof(m) => write!(f, "Invalid range proof: {m}"),
+            Error::EntropyUnavailable => f.write_str("Randomness source unavailable"),
         }
     }
 }
@@ -95,11 +98,16 @@ fn context_slice(context: &Option<Vec<u8>>) -> &[u8] {
 }
 
 /// C = value*G + blinding*H, compressed hex.
-pub fn commit(value: u64, blinding: &Scalar) -> String {
-    let g = generator_g();
-    let h = generator_h();
-    let point = safe_mul(&g, &Scalar::from(value)) + safe_mul(&h, blinding);
-    encode_point(&point).map(|b| crate::scalar::encode_hex(&b)).unwrap_or_default()
+///
+/// A zero blinding factor is rejected: with it the commitment reveals the
+/// value to anyone who guesses it, which the reference treats as invalid.
+pub fn commit(value: u64, blinding: &Scalar) -> Result<String, Error> {
+    if blinding == &Scalar::ZERO {
+        return Err(Error::InvalidInput("Blinding factor must be non-zero"));
+    }
+    let point = safe_mul(&generator_g(), &Scalar::from(value)) + safe_mul(&generator_h(), blinding);
+    let bytes = encode_point(&point).ok_or(Error::InvalidInput("commitment is the identity"))?;
+    Ok(crate::scalar::encode_hex(&bytes))
 }
 
 /// Open and verify a commitment.
@@ -119,25 +127,35 @@ struct BitProofValues {
     s1: Scalar,
 }
 
+/// 0*G or 1*G selected without branching, since the bit is secret. A full
+/// scalar multiplication by 0 or 1 costs the same as by a random scalar.
+fn bit_point(bit: u8) -> ProjectivePoint {
+    ProjectivePoint::from(AffinePoint::conditional_select(
+        &AffinePoint::IDENTITY,
+        &AffinePoint::GENERATOR,
+        Choice::from(bit),
+    ))
+}
+
 fn prove_bit(bit: u8, blinding: &Scalar, commitment: &ProjectivePoint, context: &[u8], entropy: &mut impl Entropy) -> Result<BitProof, Error> {
     let g = generator_g();
     let h = generator_h();
     let commit_bytes = encode_point(commitment).ok_or(Error::InvalidInput("commitment is the identity"))?;
 
     let (r0, r1, fake_e, fake_s);
-    let k = random_scalar(entropy);
+    let k = random_scalar(entropy)?;
     if bit == 0 {
         // Real branch: C = r*H. Simulated branch: C - G = r*H.
         r0 = safe_mul(&h, &k);
-        fake_e = random_scalar(entropy);
-        fake_s = random_scalar(entropy);
+        fake_e = random_scalar(entropy)?;
+        fake_s = random_scalar(entropy)?;
         let c_minus_g = *commitment - g;
         r1 = safe_mul(&h, &fake_s) + safe_mul(&c_minus_g, &fake_e);
     } else {
         // Real branch: C - G = r*H. Simulated branch: C = r*H.
         r1 = safe_mul(&h, &k);
-        fake_e = random_scalar(entropy);
-        fake_s = random_scalar(entropy);
+        fake_e = random_scalar(entropy)?;
+        fake_s = random_scalar(entropy)?;
         r0 = safe_mul(&h, &fake_s) + safe_mul(commitment, &fake_e);
     }
 
@@ -187,9 +205,10 @@ fn verify_bit(proof: &BitProof, context: &[u8]) -> bool {
     let g = generator_g();
     let h = generator_h();
 
-    // R0 = s0*H + e0*C,  R1 = s1*H + e1*(C - G)
-    let r0 = safe_mul(&h, &v.s0) + safe_mul(&c, &v.e0);
-    let r1 = safe_mul(&h, &v.s1) + safe_mul(&(c - g), &v.e1);
+    // R0 = s0*H + e0*C,  R1 = s1*H + e1*(C - G).
+    // Both scalars are public here, so the shared doubling chain is safe.
+    let r0 = ProjectivePoint::lincomb(&h, &v.s0, &c, &v.e0);
+    let r1 = ProjectivePoint::lincomb(&h, &v.s1, &(c - g), &v.e1);
 
     let (Some(r0_bytes), Some(r1_bytes)) = (encode_point(&r0), encode_point(&r1)) else {
         return false;
@@ -200,7 +219,7 @@ fn verify_bit(proof: &BitProof, context: &[u8]) -> bool {
 
 fn prove_dlog(domain: &[u8], secret: &Scalar, point: &ProjectivePoint, context: &[u8], entropy: &mut impl Entropy) -> Result<(String, String), Error> {
     let h = generator_h();
-    let k = random_scalar(entropy);
+    let k = random_scalar(entropy)?;
     let r = safe_mul(&h, &k);
     let point_bytes = encode_point(point).ok_or(Error::InvalidInput("binding point is the identity"))?;
     let r_bytes = encode_point(&r).ok_or(Error::InvalidInput("R is the identity"))?;
@@ -214,7 +233,7 @@ fn verify_dlog(domain: &[u8], point: &ProjectivePoint, e_hex: &str, s_hex: &str,
         return false;
     };
     let h = generator_h();
-    let r = safe_mul(&h, &s) + safe_mul(point, &e);
+    let r = ProjectivePoint::lincomb(&h, &s, point, &e);
     let (Some(point_bytes), Some(r_bytes)) = (encode_point(point), encode_point(&r)) else {
         return false;
     };
@@ -253,7 +272,7 @@ pub fn create_range_proof(
     let g = generator_g();
     let h = generator_h();
 
-    let blinding = random_scalar(entropy);
+    let blinding = random_scalar(entropy)?;
     let c = safe_mul(&g, &Scalar::from(value)) + safe_mul(&h, &blinding);
 
     let mut lower_proof = Vec::with_capacity(bits as usize);
@@ -261,9 +280,9 @@ pub fn create_range_proof(
     let lower_val = value - min;
     for i in 0..bits {
         let bit = ((lower_val >> i) & 1) as u8;
-        let r_i = random_scalar(entropy);
+        let r_i = random_scalar(entropy)?;
         lower_blinding_sum += Scalar::from(1u64 << i) * r_i;
-        let bit_commitment = safe_mul(&g, &Scalar::from(bit as u64)) + safe_mul(&h, &r_i);
+        let bit_commitment = bit_point(bit) + safe_mul(&h, &r_i);
         lower_proof.push(prove_bit(bit, &r_i, &bit_commitment, ctx, entropy)?);
     }
     let lower_c = safe_mul(&g, &Scalar::from(lower_val)) + safe_mul(&h, &lower_blinding_sum);
@@ -273,9 +292,9 @@ pub fn create_range_proof(
     let upper_val = max - value;
     for i in 0..bits {
         let bit = ((upper_val >> i) & 1) as u8;
-        let r_i = random_scalar(entropy);
+        let r_i = random_scalar(entropy)?;
         upper_blinding_sum += Scalar::from(1u64 << i) * r_i;
-        let bit_commitment = safe_mul(&g, &Scalar::from(bit as u64)) + safe_mul(&h, &r_i);
+        let bit_commitment = bit_point(bit) + safe_mul(&h, &r_i);
         upper_proof.push(prove_bit(bit, &r_i, &bit_commitment, ctx, entropy)?);
     }
     let upper_c = safe_mul(&g, &Scalar::from(upper_val)) + safe_mul(&h, &upper_blinding_sum);
@@ -355,12 +374,14 @@ pub fn verify_range_proof(proof: &Proof, expected_min: u64, expected_max: u64, e
     }
 
     let g = generator_g();
+    // Horner: sum(2^i * C_i) needs ~31 doublings and 32 additions, not 32 full
+    // variable-base multiplications. All inputs are public.
     let mut lower_sum = ProjectivePoint::IDENTITY;
-    for (i, bp) in proof.lower_proof.iter().enumerate() {
+    for bp in proof.lower_proof.iter().rev() {
         let Some(point) = crate::scalar::decode_hex(&bp.commitment).and_then(|b| decode_point(&b)) else {
             return false;
         };
-        lower_sum += safe_mul(&point, &Scalar::from(1u64 << i));
+        lower_sum = lower_sum.double() + point;
     }
     let Some(lower_c) = crate::scalar::decode_hex(&proof.lower_commitment).and_then(|b| decode_point(&b)) else {
         return false;
@@ -370,11 +391,11 @@ pub fn verify_range_proof(proof: &Proof, expected_min: u64, expected_max: u64, e
     }
 
     let mut upper_sum = ProjectivePoint::IDENTITY;
-    for (i, bp) in proof.upper_proof.iter().enumerate() {
+    for bp in proof.upper_proof.iter().rev() {
         let Some(point) = crate::scalar::decode_hex(&bp.commitment).and_then(|b| decode_point(&b)) else {
             return false;
         };
-        upper_sum += safe_mul(&point, &Scalar::from(1u64 << i));
+        upper_sum = upper_sum.double() + point;
     }
     let Some(upper_c) = crate::scalar::decode_hex(&proof.upper_commitment).and_then(|b| decode_point(&b)) else {
         return false;
@@ -433,8 +454,9 @@ mod tests {
     #[test]
     fn commitment_round_trip() {
         let blinding = Scalar::ONE;
-        let c = commit(42, &blinding);
+        let c = commit(42, &blinding).unwrap();
         assert!(verify_commitment(&c, 42, &blinding));
         assert!(!verify_commitment(&c, 43, &blinding));
+        assert!(commit(42, &Scalar::ZERO).is_err());
     }
 }

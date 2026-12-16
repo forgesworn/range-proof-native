@@ -12,14 +12,16 @@
 use k256::Scalar;
 use sha2::{Digest, Sha256};
 
+use crate::proof::Error;
 use crate::scalar::reduce_bytes;
 
 /// Tag used by the golden-vector stream. Test-only.
 pub const VECTOR_STREAM_TAG: &[u8] = b"rp-vector-v1";
 
-/// A source of 32-byte draws.
+/// A source of 32-byte draws. Fallible so a failing platform RNG becomes an
+/// error rather than a panic that could abort the host process.
 pub trait Entropy {
-    fn draw(&mut self) -> [u8; 32];
+    fn draw(&mut self) -> Result<[u8; 32], Error>;
 }
 
 /// Replayable stream: `draw(i) = SHA-256(tag || seed || u32be(i))`.
@@ -35,7 +37,7 @@ impl VectorStream {
 }
 
 impl Entropy for VectorStream {
-    fn draw(&mut self) -> [u8; 32] {
+    fn draw(&mut self) -> Result<[u8; 32], Error> {
         let mut hasher = Sha256::new();
         hasher.update(VECTOR_STREAM_TAG);
         hasher.update(&self.seed);
@@ -44,16 +46,16 @@ impl Entropy for VectorStream {
         let digest = hasher.finalize();
         let mut out = [0u8; 32];
         out.copy_from_slice(&digest);
-        out
+        Ok(out)
     }
 }
 
 /// Draw a scalar in [1, N-1], discarding zeros exactly as the reference does.
-pub fn random_scalar(entropy: &mut impl Entropy) -> Scalar {
+pub fn random_scalar(entropy: &mut impl Entropy) -> Result<Scalar, Error> {
     loop {
-        let scalar = reduce_bytes(&entropy.draw());
+        let scalar = reduce_bytes(&entropy.draw()?);
         if !bool::from(scalar.is_zero()) {
-            return scalar;
+            return Ok(scalar);
         }
     }
 }
@@ -67,9 +69,9 @@ mod tests {
     fn stream_is_deterministic_and_ordered() {
         let mut a = VectorStream::new("seed");
         let mut b = VectorStream::new("seed");
-        let first = a.draw();
-        assert_eq!(first, b.draw());
-        assert_ne!(first, a.draw());
+        let first = a.draw().unwrap();
+        assert_eq!(first, b.draw().unwrap());
+        assert_ne!(first, a.draw().unwrap());
     }
 
     #[test]
@@ -80,11 +82,11 @@ mod tests {
         hasher.update(b"seed");
         hasher.update(0u32.to_be_bytes());
         let digest = hasher.finalize();
-        assert_eq!(encode_hex(&stream.draw()), encode_hex(&digest));
+        assert_eq!(encode_hex(&stream.draw().unwrap()), encode_hex(&digest));
     }
 
     #[test]
     fn different_seeds_diverge() {
-        assert_ne!(VectorStream::new("a").draw(), VectorStream::new("b").draw());
+        assert_ne!(VectorStream::new("a").draw().unwrap(), VectorStream::new("b").draw().unwrap());
     }
 }

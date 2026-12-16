@@ -4,6 +4,7 @@ use k256::elliptic_curve::sec1::{EncodedPoint, FromEncodedPoint, ToEncodedPoint}
 use k256::elliptic_curve::Group;
 use k256::{AffinePoint, ProjectivePoint, Scalar, Secp256k1};
 use sha2::{Digest, Sha256};
+use std::sync::OnceLock;
 
 pub fn generator_g() -> ProjectivePoint {
     ProjectivePoint::GENERATOR
@@ -13,6 +14,13 @@ pub fn generator_g() -> ProjectivePoint {
 /// SHA-256(seed || i) becomes the x-coordinate of a 02-prefixed compressed
 /// point; the first i that decodes is H. Nobody knows log_G(H).
 pub fn generator_h() -> ProjectivePoint {
+    // Derivation costs two SHA-256s and a square root; a 32-bit proof asks for
+    // H about 66 times, so cache the result process-wide.
+    static H: OnceLock<ProjectivePoint> = OnceLock::new();
+    *H.get_or_init(derive_generator_h)
+}
+
+fn derive_generator_h() -> ProjectivePoint {
     let seed = b"secp256k1-pedersen-H-v1";
     for i in 0u8..=255 {
         let mut buf = Vec::with_capacity(seed.len() + 1);

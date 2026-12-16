@@ -90,7 +90,7 @@ fn tampered_proofs_fail() {
 fn commitments_match() {
     for c in vectors::COMMITMENTS {
         let blinding = hex_to_scalar(c.blinding).expect("valid blinding");
-        assert_eq!(commit(c.value, &blinding), c.commitment, "commitment for {}", c.value);
+        assert_eq!(commit(c.value, &blinding).expect("commit"), c.commitment, "commitment for {}", c.value);
         assert!(verify_commitment(c.commitment, c.value, &blinding));
     }
 }

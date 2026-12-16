@@ -32,18 +32,37 @@ pub fn to_hex(s: &Scalar) -> String {
 }
 
 /// Parse hex that must be at most 64 digits and canonical (< N).
+///
+/// Nibbles are consumed from the right, so an odd-length string like "abc"
+/// means 0x0abc, matching `BigInt('0x' + hex)` in the reference. Pairing the
+/// string from the left would put the lone nibble in the high position and
+/// yield 0xa0bc.
 pub fn hex_to_scalar(hex: &str) -> Option<Scalar> {
     if hex.is_empty() || hex.len() > 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let mut buf = [0u8; 32];
-    for (i, chunk) in hex.as_bytes().rchunks(2).enumerate() {
-        let hi = hex_val(chunk[0])?;
-        let lo = if chunk.len() == 2 { hex_val(chunk[1])? } else { 0 };
-        buf[31 - i] = (hi << 4) | lo;
+    for (index, &byte) in hex.as_bytes().iter().rev().enumerate() {
+        let nibble = hex_val(byte)?;
+        let offset = index / 2;
+        if offset >= 32 {
+            return None;
+        }
+        if index % 2 == 0 {
+            buf[31 - offset] |= nibble;
+        } else {
+            buf[31 - offset] |= nibble << 4;
+        }
     }
     let mut fb = FieldBytes::default();
     fb.copy_from_slice(&buf);
+    Option::<Scalar>::from(Scalar::from_repr(fb))
+}
+
+/// Interpret exactly 32 bytes as a canonical scalar, rejecting values >= N.
+pub fn from_canonical_bytes(bytes: &[u8; 32]) -> Option<Scalar> {
+    let mut fb = FieldBytes::default();
+    fb.copy_from_slice(bytes);
     Option::<Scalar>::from(Scalar::from_repr(fb))
 }
 
@@ -112,5 +131,39 @@ mod tests {
         assert!(hex_to_scalar(&encode_hex(&N_BE)).is_none());
         assert!(hex_to_scalar(&"g".repeat(64)).is_none());
         assert!(hex_to_scalar("").is_none());
+    }
+
+    #[test]
+    fn odd_length_hex_is_right_aligned() {
+        let mut one = [0u8; 32];
+        one[31] = 1;
+        assert_eq!(hex_to_scalar("1"), Some(reduce_bytes(&one)));
+        let mut sixteen = [0u8; 32];
+        sixteen[31] = 16;
+        assert_ne!(hex_to_scalar("1"), Some(reduce_bytes(&sixteen)));
+
+        let mut expected = [0u8; 32];
+        expected[30] = 0x0a;
+        expected[31] = 0xbc;
+        assert_eq!(hex_to_scalar("abc"), Some(reduce_bytes(&expected)));
+
+        let mut fifteen = [0u8; 32];
+        fifteen[31] = 15;
+        assert_eq!(hex_to_scalar("f"), Some(reduce_bytes(&fifteen)));
+
+        // 63 digits: the leading zero is implied, not shifted into the value.
+        let mut sixtythree = [0u8; 32];
+        sixtythree[0] = 0x0f;
+        for b in &mut sixtythree[1..] {
+            *b = 0xff;
+        }
+        let hex = "f".repeat(63);
+        assert_eq!(hex_to_scalar(&hex), Some(reduce_bytes(&sixtythree)));
+    }
+
+    #[test]
+    fn canonical_bytes_reject_at_order() {
+        assert!(from_canonical_bytes(&N_BE).is_none());
+        assert!(from_canonical_bytes(&[0u8; 32]).is_some());
     }
 }
