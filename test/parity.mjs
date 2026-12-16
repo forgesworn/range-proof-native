@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as native from '../js/native.mjs';
 import { createRangeProofSeeded } from '../js/testing.mjs';
 import * as codec from '../js/codec.mjs';
-const vectors = JSON.parse(readFileSync(new URL('../../../vectors/range-proof-v1.json', import.meta.url)));
+const vectors = JSON.parse(readFileSync(new URL('../vectors/range-proof-v1.json', import.meta.url)));
 
 function canonical(proof) {
   const bit = (b) => ({ commitment: b.commitment, e0: b.e0, s0: b.s0, e1: b.e1, s1: b.s1 });

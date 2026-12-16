@@ -28,11 +28,13 @@ The Node package exports `serializeRangeProof`, `deserializeRangeProof` and the
 CommonJS and an ESM entry (`index.js` and `index.mjs`) sharing one addon
 instance. CI builds and tests the core, both bindings and both parity suites.
 
-The wasm package also ships a browser build: `import { ready }` then
-`const rp = await ready()`, which initialises the module once and returns the
-same synchronous API. Its ESM modules live in `bindings/wasm/js`, with
-`pkg-node` marked CommonJS and `pkg-web` marked ESM so both generated glue files
-resolve correctly from one package.
+The npm package lives at the repository root, because anvil packs and publishes
+from the root. Its ESM modules are in `js`, and `pkg-web` carries the committed
+browser build: `import { ready }` then `const rp = await ready()`, which
+initialises the module once and returns the same synchronous API. CI rebuilds
+that artifact and fails if it differs from the committed one, so the tarball
+cannot drift from the source. `pkg-node` holds the Node test build and is not
+shipped.
 
 Not done yet: npm packaging and publishing, including per-platform prebuilds for
 the native addon or compilation at install time.
@@ -95,13 +97,13 @@ cp target/release/librange_proof_node.dylib bindings/node/range-proof.node
 node bindings/node/test/parity.mjs                    # 44 checks
 
 cargo build --release --target wasm32-unknown-unknown -p range-proof-wasm
-wasm-bindgen --target nodejs --out-dir bindings/wasm/pkg-node \
+wasm-bindgen --target nodejs --out-dir pkg-node \
   --out-name range_proof target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
-node bindings/wasm/test/parity.mjs                    # 52 checks
+node test/parity.mjs                                 # 52 checks
 
-wasm-bindgen --target web --out-dir bindings/wasm/pkg-web \
+wasm-bindgen --target web --out-dir pkg-web \
   --out-name range_proof target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
-node bindings/wasm/test/web.mjs                       # 8 checks
+node test/web.mjs                                    # 8 checks
 ```
 
 Heavy builds belong on the M4, not the 16 GB M1.

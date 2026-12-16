@@ -1,0 +1,28 @@
+{
+  "name": "@forgesworn/range-proof-wasm",
+  "version": "0.0.0",
+  "description": "WebAssembly build of @forgesworn/range-proof: same proofs, same bytes",
+  "license": "MIT",
+  "exports": {
+    ".": "./js/web.mjs"
+  },
+  "files": [
+    "js",
+    "pkg-web",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node test/web.mjs",
+    "test:all": "node test/parity.mjs && node test/web.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forgesworn/range-proof-native.git"
+  },
+  "publishConfig": {
+    "provenance": true
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

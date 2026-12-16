@@ -8,9 +8,9 @@ jobs:
   core-and-wasm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
 
@@ -32,22 +32,25 @@ jobs:
         run: |
           cargo install wasm-bindgen-cli --version 0.2.129 --locked
           cargo build --release --target wasm32-unknown-unknown -p range-proof-wasm
-          wasm-bindgen --target nodejs --out-dir bindings/wasm/pkg-node \
+          wasm-bindgen --target nodejs --out-dir pkg-node \
             --out-name range_proof \
             target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
-          node bindings/wasm/test/parity.mjs
-          wasm-bindgen --target web --out-dir bindings/wasm/pkg-web \
+          node test/parity.mjs
+
+      - name: Browser build matches the committed artifact
+        # The published tarball carries pkg-web, so a stale binary would ship
+        # code that does not match the source. Rebuild and compare.
+        run: |
+          wasm-bindgen --target web --out-dir /tmp/pkg-web \
             --out-name range_proof \
             target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
-          node bindings/wasm/test/web.mjs
+          diff -r --exclude package.json /tmp/pkg-web pkg-web
+          node test/web.mjs
 
   platforms:
     # Proves the addon compiles and passes its parity suite on each platform a
-    # prebuild would target. macOS is absent deliberately: hosted macOS runners
-    # queue for a long time and cancelled the arm64 job at provisioning, while
-    # the same arm64 platform is verified natively on the M4 (all four suites)
-    # and x86_64-apple-darwin compiles clean. Linux arm64 still needs either an
-    # arm runner or a cross toolchain, which belongs with the prebuild decision.
+    # prebuild would target. macOS is verified natively on the M4: hosted macOS
+    # runners queue for a long time and cancelled the arm64 job at provisioning.
     strategy:
       fail-fast: false
       matrix:
@@ -58,9 +61,9 @@ jobs:
             artifact: range_proof_node.dll
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
 
