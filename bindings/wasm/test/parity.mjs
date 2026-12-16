@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const native = require('../js/native.js');
+const { createRangeProofSeeded } = require('../js/testing.js');
 const vectors = JSON.parse(readFileSync(new URL('../../../vectors/range-proof-v1.json', import.meta.url)));
 
 function canonical(proof) {
@@ -30,7 +31,7 @@ function canonical(proof) {
 let checks = 0;
 
 for (const c of vectors.cases) {
-  const actual = native.createRangeProofSeeded(c.value, c.min, c.max, c.context, c.seed);
+  const actual = createRangeProofSeeded(c.value, c.min, c.max, c.context, c.seed);
   assert.deepEqual(canonical(actual), canonical(c.proof), `${c.name}: proof bytes`);
   assert.equal(native.verifyRangeProof(actual, c.min, c.max, c.context), true, `${c.name}: verifies`);
   checks += 2;
@@ -63,6 +64,21 @@ checks += 2;
 assert.throws(() => native.createRangeProof(256, 0, 255), /Value is not within the specified range/);
 assert.throws(() => native.createRangeProof(1.5, 0, 255), /safe integer/);
 assert.equal(native.verifyRangeProof(live, 0, 256, 'ctx'), false);
+assert.equal(native.verifyRangeProof(live, 2.5, 255, 'ctx'), false, 'fractional bound');
+assert.equal(native.verifyRangeProof({ ...live, bits: 8.5 }, 0, 255, 'ctx'), false, 'fractional bits');
+assert.equal(native.verifyRangeProof(live, 0, 255, null), false, 'null context');
+checks += 6;
+
+// Non-canonical scalars are rejected by the codec, not reduced mod N.
+const codec = require('../js/codec.js');
+assert.throws(() => codec.scalarBytes('ff'.repeat(32)), /Non-canonical/, 'codec rejects >= N');
+assert.throws(() => codec.encodeProof({ ...live, bits: 8.5 }), /bits must be an integer/, 'codec rejects fractional bits');
+
+// A leading U+FEFF in the context must survive the wasm decoder.
+const bom = '\uFEFFctx';
+const bomProof = native.createRangeProof(9, 0, 15, bom);
+assert.equal(bomProof.context, bom, 'BOM preserved');
+assert.equal(native.verifyRangeProof(bomProof, 0, 15, bom), true, 'BOM context verifies');
 checks += 3;
 
 console.log(`wasm parity: ${checks} checks passed`);

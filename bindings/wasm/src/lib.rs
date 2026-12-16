@@ -20,23 +20,24 @@ use codec::{decode_proof, encode_proof};
 struct WebEntropy;
 
 impl Entropy for WebEntropy {
-    fn draw(&mut self) -> [u8; 32] {
+    fn draw(&mut self) -> Result<[u8; 32], range_proof::Error> {
+        use wasm_bindgen::JsCast;
         let mut buf = [0u8; 32];
+        let unavailable = |_| range_proof::Error::EntropyUnavailable;
         let global = js_sys::global();
-        let crypto = js_sys::Reflect::get(&global, &JsValue::from_str("crypto"))
-            .expect("globalThis.crypto is unavailable");
-        let get_random_values = js_sys::Reflect::get(&crypto, &JsValue::from_str("getRandomValues"))
-            .expect("crypto.getRandomValues is unavailable");
-        let function: js_sys::Function = get_random_values
-            .dyn_into()
-            .expect("crypto.getRandomValues is not a function");
+        let crypto = js_sys::Reflect::get(&global, &JsValue::from_str("crypto")).map_err(unavailable)?;
+        let get_random_values =
+            js_sys::Reflect::get(&crypto, &JsValue::from_str("getRandomValues")).map_err(unavailable)?;
+        let function: js_sys::Function = get_random_values.dyn_into().map_err(unavailable)?;
         let view = js_sys::Uint8Array::from(&buf[..]);
-        function
-            .call1(&crypto, &view)
-            .expect("crypto.getRandomValues threw");
+        function.call1(&crypto, &view).map_err(unavailable)?;
         view.copy_to(&mut buf);
-        buf
+        Ok(buf)
     }
+}
+
+fn is_safe_int(value: f64) -> bool {
+    value.is_finite() && value.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&value)
 }
 
 fn js_error(message: impl AsRef<str>) -> JsValue {
@@ -66,7 +67,7 @@ pub fn create_range_proof_seeded(input: &[u8], seed: &str) -> Result<Vec<u8>, Js
 /// Verify an encoded proof. Never throws; malformed input returns false.
 #[wasm_bindgen]
 pub fn verify_range_proof(proof: &[u8], expected_min: f64, expected_max: f64, expected_context: Option<String>) -> bool {
-    if !expected_min.is_finite() || !expected_max.is_finite() || expected_min < 0.0 || expected_max < 0.0 || expected_max < expected_min {
+    if !is_safe_int(expected_min) || !is_safe_int(expected_max) || expected_max < expected_min {
         return false;
     }
     let Ok(decoded) = decode_proof(proof) else {
@@ -80,7 +81,7 @@ pub fn verify_range_proof(proof: &[u8], expected_min: f64, expected_max: f64, ex
 #[wasm_bindgen]
 pub fn commit(input: &[u8]) -> Result<Vec<u8>, JsValue> {
     let (value, blinding) = codec::decode_commit_input(input).map_err(|e| js_error(e.to_string()))?;
-    let commitment = core_commit(value, &blinding);
+    let commitment = core_commit(value, &blinding).map_err(|e| js_error(e.to_string()))?;
     let bytes = range_proof::scalar::decode_hex(&commitment)
         .ok_or_else(|| js_error("commitment encoding failed"))?;
     Ok(bytes)
@@ -88,7 +89,7 @@ pub fn commit(input: &[u8]) -> Result<Vec<u8>, JsValue> {
 
 #[wasm_bindgen]
 pub fn verify_commitment(commitment: &str, value: f64, blinding: &[u8]) -> bool {
-    if !value.is_finite() || value < 0.0 || value.fract() != 0.0 {
+    if !is_safe_int(value) {
         return false;
     }
     let Some(blinding) = decode_scalar(blinding) else {
@@ -100,10 +101,10 @@ pub fn verify_commitment(commitment: &str, value: f64, blinding: &[u8]) -> bool 
 /// Draw 32 random bytes from the platform CSPRNG, for callers that manage their
 /// own blinding factors.
 #[wasm_bindgen]
-pub fn random_scalar() -> Vec<u8> {
+pub fn random_scalar() -> Result<Vec<u8>, JsValue> {
     let mut entropy = WebEntropy;
-    let scalar = range_proof::stream::random_scalar(&mut entropy);
-    range_proof::scalar::to_bytes(&scalar).to_vec()
+    let scalar = range_proof::stream::random_scalar(&mut entropy).map_err(|e| js_error(e.to_string()))?;
+    Ok(range_proof::scalar::to_bytes(&scalar).to_vec())
 }
 
 fn decode_scalar(bytes: &[u8]) -> Option<range_proof::Scalar> {

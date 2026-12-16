@@ -5,13 +5,16 @@
 
 const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8', { fatal: true });
+// ignoreBOM: true means the decoder does NOT strip a leading U+FEFF.
+// Stripping it would silently alter a context string the prover committed to.
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function scalarBytes(hex) {
   if (typeof hex !== 'string' || !/^[0-9a-f]{1,64}$/i.test(hex)) {
     throw new Error('Invalid scalar hex');
   }
-  const value = BigInt('0x' + hex) % N;
+  const value = BigInt('0x' + hex);
+  if (value >= N) throw new Error('Non-canonical scalar: value >= curve order N');
   const out = new Uint8Array(32);
   for (let i = 31; i >= 0; i--) {
     out[i] = Number(value >> BigInt((31 - i) * 8) & 0xffn);
@@ -41,6 +44,13 @@ function u32(value) {
   const out = new Uint8Array(4);
   new DataView(out.buffer).setUint32(0, value, false);
   return out;
+}
+
+function assertBits(bits) {
+  if (!Number.isSafeInteger(bits) || bits < 1 || bits > 32) {
+    throw new Error('bits must be an integer between 1 and 32');
+  }
+  return bits;
 }
 
 function concat(parts) {
@@ -84,7 +94,7 @@ function encodeProof(proof) {
     pointBytes(proof.upperCommitment),
     u64(proof.min, 'min'),
     u64(proof.max, 'max'),
-    u32(proof.bits),
+    u32(assertBits(proof.bits)),
     u32(ctx.length),
     ctx,
     scalarBytes(proof.sumBindingE),

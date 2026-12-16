@@ -66,7 +66,11 @@ impl<'a> Reader<'a> {
     fn scalar_hex(&mut self) -> Result<String, DecodeError> {
         let bytes = self.take(SCALAR_LEN)?;
         let array: [u8; SCALAR_LEN] = bytes.try_into().unwrap();
-        Ok(encode_hex(&to_bytes(&range_proof::scalar::reduce_bytes(&array))))
+        // The reference rejects values >= N; reducing them would make this
+        // binding laxer than the Node one for the same proof.
+        let scalar = range_proof::scalar::from_canonical_bytes(&array)
+            .ok_or(DecodeError("non-canonical scalar"))?;
+        Ok(encode_hex(&to_bytes(&scalar)))
     }
 
     fn done(&self) -> Result<(), DecodeError> {
@@ -103,7 +107,9 @@ pub fn decode_commit_input(input: &[u8]) -> Result<(u64, Scalar), DecodeError> {
     let value = r.u64()?;
     let bytes: [u8; SCALAR_LEN] = r.take(SCALAR_LEN)?.try_into().unwrap();
     r.done()?;
-    Ok((value, range_proof::scalar::reduce_bytes(&bytes)))
+    let blinding = range_proof::scalar::from_canonical_bytes(&bytes)
+        .ok_or(DecodeError("non-canonical blinding factor"))?;
+    Ok((value, blinding))
 }
 
 pub fn encode_proof(proof: &Proof) -> Vec<u8> {

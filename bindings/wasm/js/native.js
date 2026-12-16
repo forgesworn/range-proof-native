@@ -35,12 +35,9 @@ function createRangeProof(value, min, max, context) {
   return codec.decodeProof(encoded);
 }
 
-function createRangeProofSeeded(value, min, max, context, seed) {
-  const encoded = wasm.create_range_proof_seeded(codec.encodeCreateInput(value, min, max, context), seed);
-  return codec.decodeProof(encoded);
-}
-
 function verifyRangeProof(proof, expectedMin, expectedMax, expectedContext) {
+  if (!Number.isSafeInteger(expectedMin) || !Number.isSafeInteger(expectedMax)) return false;
+  if (expectedContext === null) return false;
   try {
     return wasm.verify_range_proof(
       codec.encodeProof(proof),
@@ -79,6 +76,7 @@ function commit(value, blinding) {
 }
 
 function verifyCommitment(commitment, value, blinding) {
+  if (!Number.isSafeInteger(value)) return false;
   try {
     return wasm.verify_commitment(commitment, value, codec.scalarBytes(blinding));
   } catch {
@@ -88,7 +86,6 @@ function verifyCommitment(commitment, value, blinding) {
 
 module.exports = {
   createRangeProof,
-  createRangeProofSeeded,
   verifyRangeProof,
   createAgeRangeProof,
   verifyAgeRangeProof,
