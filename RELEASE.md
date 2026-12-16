@@ -23,6 +23,14 @@ Three options, in order of how much machinery they cost:
    them in `optionalDependencies`, with a loader that picks the right one. Needs
    a CI matrix over darwin-arm64, darwin-x64, linux-x64-gnu, linux-arm64-gnu and
    win32-x64-msvc, and roughly doubles the release surface.
+
+   The matrix exists in `.github/workflows/ci.yml` and compiles and runs the Node
+   parity suite on ubuntu-latest, macos-13, macos-14 and windows-latest. It has
+   not run yet because there is no remote. As a local stand-in, the addon
+   cross-checks clean from the M4 for x86_64-unknown-linux-gnu,
+   aarch64-unknown-linux-gnu and x86_64-pc-windows-msvc. Linux arm64 and the
+   Windows runner are not covered by that check, so the first CI run is the
+   evidence that matters.
 2. Wasm only for cross-platform use, native addon for local and server builds.
    Ship the wasm package, leave the addon unpublished or published as a
    source build for the owner's machines. Least machinery, but Node users pay

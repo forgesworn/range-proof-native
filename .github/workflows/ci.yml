@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  test:
+  core-and-wasm:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,3 +40,40 @@ jobs:
             --out-name range_proof \
             target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
           node bindings/wasm/test/web.mjs
+
+  platforms:
+    # Proves the addon compiles and passes its parity suite on each platform a
+    # prebuild would target. Linux arm64 is absent: it needs either an arm
+    # runner or a cross toolchain, which belongs with the prebuild decision.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: librange_proof_node.so
+          - os: macos-13
+            artifact: librange_proof_node.dylib
+          - os: macos-14
+            artifact: librange_proof_node.dylib
+          - os: windows-latest
+            artifact: range_proof_node.dll
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+        shell: bash
+
+      - name: Build and test the addon
+        shell: bash
+        run: |
+          cargo build --release -p range-proof-node
+          cp "target/release/${{ matrix.artifact }}" bindings/node/range-proof.node
+          node bindings/node/test/parity.mjs
