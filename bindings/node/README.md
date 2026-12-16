@@ -17,9 +17,9 @@ The reference's `serializeRangeProof`, `deserializeRangeProof` and error classes
 
 `verifyRangeProof` takes the commitment from the proof itself. Anchor `proof.commitment` to externally known state, and take the expected range and binding context from your own policy. A `true` result alone does not say whose commitment it is.
 
-## Platform
+## Platforms
 
-This build ships a binary for one platform. Do not publish or install it on another architecture until prebuilt binaries exist for it; the wasm package is the portable alternative.
+Prebuilt binaries ship for darwin-arm64, darwin-x64, linux-x64-gnu, linux-arm64-gnu and win32-x64-msvc, selected at load time. A locally built `range-proof.node` is used as a fallback in development. Linux musl and other architectures are not built; use the wasm package there.
 
 ## Test-only entry
 

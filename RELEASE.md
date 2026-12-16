@@ -24,36 +24,19 @@ gh workflow run release.yml -f tag=vX.Y.Z
 Adding `auto-release.yml` would let anvil derive versions from the conventional
 commits on main; that is a choice, not a requirement.
 
-`@forgesworn/range-proof-native` is built and tested, but the tarball contains a
-single `range-proof.node` for the machine that built it. Publishing that alone
-would install a binary that cannot load on any other platform.
+`@forgesworn/range-proof-native` now carries prebuilt binaries for five targets
+in `bindings/node/prebuilds`, selected by a loader at require time, so nothing
+is compiled at install. CI runs the parity suite against the committed prebuild
+on Linux and Windows before building from source, and the macOS arm64 binary is
+what the M4 itself runs. The package name does not exist on npm yet, so its
+first publish has the same manual bootstrap as the wasm package had.
 
 ## The decision for the native package
 
-Three options, in order of how much machinery they cost:
-
-1. Platform packages, the napi-rs convention. Publish
-   `@forgesworn/range-proof-native-<platform>-<arch>` for each target and list
-   them in `optionalDependencies`, with a loader that picks the right one. Needs
-   a CI matrix over darwin-arm64, darwin-x64, linux-x64-gnu, linux-arm64-gnu and
-   win32-x64-msvc, and roughly doubles the release surface.
-
-   The matrix exists in `.github/workflows/ci.yml` and compiles and runs the Node
-   parity suite on ubuntu-latest, macos-13, macos-14 and windows-latest. It has
-   not run yet because there is no remote. As a local stand-in, the addon
-   cross-checks clean from the M4 for x86_64-unknown-linux-gnu,
-   aarch64-unknown-linux-gnu and x86_64-pc-windows-msvc. Linux arm64 and the
-   Windows runner are not covered by that check, so the first CI run is the
-   evidence that matters.
-2. Wasm only for cross-platform use, native addon for local and server builds.
-   Ship the wasm package, leave the addon unpublished or published as a
-   source build for the owner's machines. Least machinery, but Node users pay
-   the 2.8x wasm penalty.
-3. Compile at install time. napi-rs does not do this by default; it means a
-   build toolchain on every install and the failures that follow. Not
-   recommended.
-
-The wasm package makes option 2 usable immediately.
+Settled: one package with all five binaries, not one package per platform. The
+per-platform convention would need a trusted publisher and a manual first
+publish for each of five new packages; bundling costs about 3 MB of tarball and
+one trust instead. Revisit only if the tarball size starts to matter.
 
 ## Before publishing anything
 
