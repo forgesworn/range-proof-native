@@ -1,7 +1,20 @@
 # range-proof (native)
 
 Rust core for Pedersen commitment range proofs on secp256k1, byte-compatible
-with `@forgesworn/range-proof`.
+with `@forgesworn/range-proof`. The browser build is published as
+`@forgesworn/range-proof-wasm`.
+
+```sh
+npm install @forgesworn/range-proof-wasm
+```
+
+```js
+import { ready } from '@forgesworn/range-proof-wasm';
+
+const rp = await ready();
+const proof = rp.createRangeProof(25, 18, 150, 'subject-pubkey');
+rp.verifyRangeProof(proof, 18, 150, 'subject-pubkey'); // true
+```
 
 ## Status
 
