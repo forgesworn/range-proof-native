@@ -1,0 +1,97 @@
+'use strict';
+
+// Reference-shaped API over the WebAssembly module. The same wrapper serves
+// the Node test build and, later, bundler and browser builds.
+
+const wasm = require('../pkg-node/range_proof.js');
+const codec = require('./codec.js');
+
+const DIGITS_ONLY = /^\d+$/;
+
+function parseAgeRange(ageRange) {
+  if (typeof ageRange !== 'string') {
+    throw new Error('Invalid age range format (expected "min-max" or "min+")');
+  }
+  if (ageRange.endsWith('+')) {
+    const minStr = ageRange.slice(0, -1);
+    if (!DIGITS_ONLY.test(minStr)) {
+      throw new Error('Invalid age range format (expected "min-max" or "min+")');
+    }
+    return { min: parseInt(minStr, 10), max: 150 };
+  }
+  const parts = ageRange.split('-');
+  if (parts.length !== 2 || !DIGITS_ONLY.test(parts[0]) || !DIGITS_ONLY.test(parts[1])) {
+    throw new Error('Invalid age range format (expected "min-max" or "min+")');
+  }
+  return { min: parseInt(parts[0], 10), max: parseInt(parts[1], 10) };
+}
+
+function bytesToBigInt(bytes) {
+  return BigInt('0x' + (codec.scalarHex(bytes) || '0'));
+}
+
+function createRangeProof(value, min, max, context) {
+  const encoded = wasm.create_range_proof(codec.encodeCreateInput(value, min, max, context));
+  return codec.decodeProof(encoded);
+}
+
+function createRangeProofSeeded(value, min, max, context, seed) {
+  const encoded = wasm.create_range_proof_seeded(codec.encodeCreateInput(value, min, max, context), seed);
+  return codec.decodeProof(encoded);
+}
+
+function verifyRangeProof(proof, expectedMin, expectedMax, expectedContext) {
+  try {
+    return wasm.verify_range_proof(
+      codec.encodeProof(proof),
+      expectedMin,
+      expectedMax,
+      expectedContext === undefined ? undefined : expectedContext
+    );
+  } catch {
+    return false;
+  }
+}
+
+function createAgeRangeProof(age, ageRange, subjectPubkey) {
+  const { min, max } = parseAgeRange(ageRange);
+  return createRangeProof(age, min, max, subjectPubkey);
+}
+
+function verifyAgeRangeProof(proof, expectedAgeRange, expectedSubjectPubkey) {
+  try {
+    const { min, max } = parseAgeRange(expectedAgeRange);
+    return verifyRangeProof(proof, min, max, expectedSubjectPubkey);
+  } catch {
+    return false;
+  }
+}
+
+function commit(value, blinding) {
+  const scalar = blinding === undefined ? bytesToBigInt(wasm.random_scalar()) : blinding;
+  if (typeof scalar !== 'bigint') throw new Error('Blinding factor must be a bigint');
+  const commitment = wasm.commit(codec.encodeCommitInput(value, scalar));
+  return {
+    commitment: codec.scalarHex(commitment),
+    blinding: scalar.toString(16).padStart(64, '0'),
+    value,
+  };
+}
+
+function verifyCommitment(commitment, value, blinding) {
+  try {
+    return wasm.verify_commitment(commitment, value, codec.scalarBytes(blinding));
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  createRangeProof,
+  createRangeProofSeeded,
+  verifyRangeProof,
+  createAgeRangeProof,
+  verifyAgeRangeProof,
+  commit,
+  verifyCommitment,
+};

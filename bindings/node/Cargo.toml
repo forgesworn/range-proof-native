@@ -1,0 +1,19 @@
+[package]
+name = "range-proof-node"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+description = "Node binding for @forgesworn/range-proof"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+range-proof = { path = "../.." }
+napi = { version = "2", default-features = false, features = ["napi8"] }
+napi-derive = "2"
+getrandom = "0.2"
+
+[build-dependencies]
+napi-build = "2"

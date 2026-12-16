@@ -1,0 +1,28 @@
+{
+  "name": "@forgesworn/range-proof-native",
+  "version": "0.1.0",
+  "description": "Native (Rust) implementation of @forgesworn/range-proof: same proofs, same bytes, roughly 50x faster",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "range-proof.node",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node test/parity.mjs"
+  },
+  "keywords": [
+    "range-proof",
+    "pedersen",
+    "secp256k1",
+    "zero-knowledge",
+    "rust",
+    "napi"
+  ]
+}

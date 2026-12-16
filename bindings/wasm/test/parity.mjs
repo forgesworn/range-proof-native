@@ -1,0 +1,68 @@
+// Parity harness for the WebAssembly build. Same expectations as the Node
+// binding: identical proof bytes, and every tampered proof rejected.
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const native = require('../js/native.js');
+const vectors = JSON.parse(readFileSync(new URL('../../../vectors/range-proof-v1.json', import.meta.url)));
+
+function canonical(proof) {
+  const bit = (b) => ({ commitment: b.commitment, e0: b.e0, s0: b.s0, e1: b.e1, s1: b.s1 });
+  return {
+    commitment: proof.commitment,
+    min: proof.min,
+    max: proof.max,
+    bits: proof.bits,
+    lowerProof: proof.lowerProof.map(bit),
+    upperProof: proof.upperProof.map(bit),
+    lowerCommitment: proof.lowerCommitment,
+    upperCommitment: proof.upperCommitment,
+    sumBindingE: proof.sumBindingE,
+    sumBindingS: proof.sumBindingS,
+    commitBindingE: proof.commitBindingE,
+    commitBindingS: proof.commitBindingS,
+    context: proof.context ?? null,
+  };
+}
+
+let checks = 0;
+
+for (const c of vectors.cases) {
+  const actual = native.createRangeProofSeeded(c.value, c.min, c.max, c.context, c.seed);
+  assert.deepEqual(canonical(actual), canonical(c.proof), `${c.name}: proof bytes`);
+  assert.equal(native.verifyRangeProof(actual, c.min, c.max, c.context), true, `${c.name}: verifies`);
+  checks += 2;
+}
+
+for (const t of vectors.tampered) {
+  assert.equal(native.verifyRangeProof(t.proof, 0, 255, 'tamper'), false, `${t.name}: must fail`);
+  checks += 1;
+}
+
+for (const c of vectors.commitments) {
+  const blind = BigInt('0x' + c.blinding);
+  const actual = native.commit(c.value, blind);
+  assert.equal(actual.commitment, c.commitment, `commitment ${c.value}`);
+  assert.equal(native.verifyCommitment(c.commitment, c.value, c.blinding), true, `open ${c.value}`);
+  checks += 2;
+}
+
+const age = native.createAgeRangeProof(25, '18+', 'subject');
+assert.equal(native.verifyAgeRangeProof(age, '18+', 'subject'), true);
+assert.equal(native.verifyAgeRangeProof(age, '18+', 'other'), false);
+checks += 2;
+
+const live = native.createRangeProof(42, 0, 255, 'ctx');
+const live2 = native.createRangeProof(42, 0, 255, 'ctx');
+assert.equal(native.verifyRangeProof(live, 0, 255, 'ctx'), true);
+assert.notEqual(live.commitment, live2.commitment, 'live proofs must not repeat');
+checks += 2;
+
+assert.throws(() => native.createRangeProof(256, 0, 255), /Value is not within the specified range/);
+assert.throws(() => native.createRangeProof(1.5, 0, 255), /safe integer/);
+assert.equal(native.verifyRangeProof(live, 0, 256, 'ctx'), false);
+checks += 3;
+
+console.log(`wasm parity: ${checks} checks passed`);

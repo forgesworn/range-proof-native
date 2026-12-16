@@ -5,31 +5,39 @@ with `@forgesworn/range-proof`.
 
 ## Status
 
-The core is complete and parity-tested against the TypeScript reference:
+The core and both bindings are complete and parity-tested against the
+TypeScript reference:
 
 - All 11 golden vectors reproduce byte for byte, including the 1024-byte
-  context case and the 32-bit boundary cases.
+  context case and the 32-bit boundary cases, through the core, the Node
+  binding and the wasm binding.
 - All 7 tampered vectors fail verification.
 - Commitments match the reference for fixed blinding factors.
+- A proof created by the reference verifies under both bindings.
 
-Bindings (napi-rs for Node, wasm-bindgen for browsers) are not written yet. The
-core is deterministic: it never reaches for an RNG, and callers pass entropy in
-through `stream::Entropy`. That keeps this crate wasm-clean and lets the parity
-harness replay an identical stream.
+Layout: the core crate at the root, `bindings/node` (napi-rs) and
+`bindings/wasm` (wasm-bindgen). The core is deterministic: it never reaches for
+an RNG, and callers pass entropy in through `stream::Entropy`. That keeps the
+core wasm-clean and lets the parity harness replay an identical stream.
+
+Not done yet: the `pkg-web` browser build, npm packaging and publishing, and
+CI.
 
 ## Measured speed
 
 Same machine (M4 Max), single-threaded, light load, Node v24.14.0:
 
-| operation | TypeScript | Rust | speedup |
-|---|---|---|---|
-| prove 32-bit range | 334.9 ms | 7.21 ms | 46x |
-| verify 32-bit range | 410.1 ms | 7.54 ms | 54x |
-| prove 18+ (132 range) | 89.0 ms | 1.96 ms | 45x |
-| verify 18+ | 114.8 ms | 1.99 ms | 58x |
+| operation | TypeScript | Rust core | Node binding | wasm |
+|---|---|---|---|---|
+| prove 32-bit range | 334.9 ms | 7.21 ms | 7.50 ms | 20.1 ms |
+| verify 32-bit range | 410.1 ms | 7.54 ms | 7.56 ms | 19.7 ms |
+| prove 18+ (132 range) | 89.0 ms | 1.96 ms | | |
+| verify 18+ | 114.8 ms | 1.99 ms | | |
 
 The gap comes from fixed-base work: the reference multiplies the H generator
-with a generic window-1 routine roughly 390 times per 32-bit verification.
+with a generic window-1 routine roughly 390 times per 32-bit verification. The
+wasm build gives up about 2.6x to native and still beats the reference by
+16-20x; the wasm artifact is 155 KB, 52 KB gzipped.
 
 ## Correctness and security notes
 
@@ -45,15 +53,28 @@ with a generic window-1 routine roughly 390 times per 32-bit verification.
 
 ## Dependencies
 
-Two direct dependencies: `k256` (RustCrypto) and `sha2`. No RNG crate. This was
-an explicit decision: hand-rolled field arithmetic would have meant owning an
-audit of roughly 3,000 lines of elliptic-curve code.
+The core has two direct dependencies: `k256` (RustCrypto) and `sha2`. No RNG
+crate, since the core takes entropy from its caller. This was an explicit
+decision: hand-rolled field arithmetic would have meant owning an audit of
+roughly 3,000 lines of elliptic-curve code.
+
+The bindings add their own: `napi` and `napi-derive` plus `getrandom` for Node,
+and `wasm-bindgen` plus `js-sys` for wasm.
 
 ## Building and testing
 
 ```bash
-cargo test --release
-cargo run --release --example bench
+cargo test --release                                  # core and parity
+cargo run --release --example bench                   # core timings
+
+cargo build --release -p range-proof-node
+cp target/release/librange_proof_node.dylib bindings/node/range-proof.node
+node bindings/node/test/parity.mjs                    # 44 checks
+
+cargo build --release --target wasm32-unknown-unknown -p range-proof-wasm
+wasm-bindgen --target nodejs --out-dir bindings/wasm/pkg-node \
+  --out-name range_proof target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
+node bindings/wasm/test/parity.mjs                    # 42 checks
 ```
 
 Heavy builds belong on the M4, not the 16 GB M1.

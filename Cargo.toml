@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 description = "Pedersen commitment range proofs on secp256k1, byte-compatible with @forgesworn/range-proof"
-rust-version = "1.75"
+rust-version = "1.80"
+
+[workspace]
+members = ["bindings/node", "bindings/wasm"]
+resolver = "2"
 
 [dependencies]
 # Only two direct dependencies. k256 supplies constant-time field and group
@@ -17,4 +21,3 @@ sha2 = "0.10"
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
