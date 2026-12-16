@@ -128,7 +128,12 @@ jobs:
           rustup default stable
         shell: bash
 
-      - name: Build and test the addon
+      - name: Test the committed prebuild
+        # What ships must work on this platform, not just what we can build.
+        shell: bash
+        run: node bindings/node/test/parity.mjs
+
+      - name: Build and test the addon from source
         shell: bash
         run: |
           cargo build --release -p range-proof-node
