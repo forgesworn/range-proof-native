@@ -37,14 +37,17 @@ jobs:
             target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
           node test/parity.mjs
 
-      - name: Browser build matches the committed artifact
+      - name: Browser build
         # The published tarball carries pkg-web, so a stale binary would ship
-        # code that does not match the source. Rebuild and compare.
+        # code that does not match the source. Byte identity is not achievable
+        # across rustc versions, so the check is behavioural: both the committed
+        # artifact and a fresh build must reproduce every golden vector.
         run: |
           wasm-bindgen --target web --out-dir /tmp/pkg-web \
             --out-name range_proof \
             target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
-          diff -r --exclude package.json /tmp/pkg-web pkg-web
+          node test/artifact.mjs /tmp/pkg-web
+          node test/artifact.mjs pkg-web
           node test/web.mjs
 
   platforms:

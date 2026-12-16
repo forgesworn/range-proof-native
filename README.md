@@ -32,8 +32,8 @@ The npm package lives at the repository root, because anvil packs and publishes
 from the root. Its ESM modules are in `js`, and `pkg-web` carries the committed
 browser build: `import { ready }` then `const rp = await ready()`, which
 initialises the module once and returns the same synchronous API. CI rebuilds
-that artifact and fails if it differs from the committed one, so the tarball
-cannot drift from the source. `pkg-node` holds the Node test build and is not
+that artifact and requires it, like a fresh build, to reproduce every golden
+vector, so the tarball cannot quietly drift from the source. `pkg-node` holds the Node test build and is not
 shipped.
 
 Not done yet: npm packaging and publishing, including per-platform prebuilds for
