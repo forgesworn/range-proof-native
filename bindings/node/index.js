@@ -6,7 +6,30 @@
 // reference. Verification never throws and never coerces its inputs: anything
 // malformed returns false, as the reference does.
 
-const native = require('./range-proof.node');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Prebuilt binaries ship for each supported target; a local build is the
+// fallback for development.
+function loadNative() {
+  const platform = process.platform;
+  const arch = process.arch;
+  let libc = '';
+  if (platform === 'linux') {
+    const report = process.report?.getReport?.();
+    libc = `-${report?.header?.glibcVersionRuntime ? 'gnu' : 'musl'}`;
+  }
+  const key = `${platform}-${arch}${libc}`;
+  const prebuilt = path.join(__dirname, 'prebuilds', key, 'range-proof.node');
+  if (fs.existsSync(prebuilt)) return require(prebuilt);
+  const local = path.join(__dirname, 'range-proof.node');
+  if (fs.existsSync(local)) return require(local);
+  throw new Error(
+    `No native build for ${key}. Build it with cargo, or use @forgesworn/range-proof-wasm.`
+  );
+}
+
+const native = loadNative();
 const { RangeProofError, ValidationError, CryptoError, toRangeProofError } = require('./errors.js');
 const { makeSerializers } = require('./serialize.js');
 

@@ -16,6 +16,7 @@
     "serialize.js",
     "testing.js",
     "testing.d.ts",
+    "prebuilds",
     "range-proof.node",
     "README.md"
   ],
