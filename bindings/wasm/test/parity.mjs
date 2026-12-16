@@ -1,13 +1,10 @@
 // Parity harness for the WebAssembly build. Same expectations as the Node
 // binding: identical proof bytes, and every tampered proof rejected.
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-
-const require = createRequire(import.meta.url);
-const native = require('../js/native.js');
-const { createRangeProofSeeded } = require('../js/testing.js');
-const codec = require('../js/codec.js');
+import * as native from '../js/native.mjs';
+import { createRangeProofSeeded } from '../js/testing.mjs';
+import * as codec from '../js/codec.mjs';
 const vectors = JSON.parse(readFileSync(new URL('../../../vectors/range-proof-v1.json', import.meta.url)));
 
 function canonical(proof) {

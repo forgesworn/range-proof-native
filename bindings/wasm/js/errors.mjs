@@ -1,5 +1,3 @@
-'use strict';
-
 // Mirrors range-proof/src/errors.ts, so instanceof checks behave as they do
 // against the reference.
 
@@ -31,4 +29,4 @@ function toRangeProofError(error) {
   return new ValidationError(message);
 }
 
-module.exports = { RangeProofError, ValidationError, CryptoError, toRangeProofError };
+export { RangeProofError, ValidationError, CryptoError, toRangeProofError };

@@ -28,8 +28,14 @@ The Node package exports `serializeRangeProof`, `deserializeRangeProof` and the
 CommonJS and an ESM entry (`index.js` and `index.mjs`) sharing one addon
 instance. CI builds and tests the core, both bindings and both parity suites.
 
-Not done yet: the `pkg-web` browser build (it needs a bundler target and a
-browser test harness) and npm packaging and publishing.
+The wasm package also ships a browser build: `import { ready }` then
+`const rp = await ready()`, which initialises the module once and returns the
+same synchronous API. Its ESM modules live in `bindings/wasm/js`, with
+`pkg-node` marked CommonJS and `pkg-web` marked ESM so both generated glue files
+resolve correctly from one package.
+
+Not done yet: npm packaging and publishing, including per-platform prebuilds for
+the native addon or compilation at install time.
 
 ## Measured speed
 
@@ -91,7 +97,11 @@ node bindings/node/test/parity.mjs                    # 44 checks
 cargo build --release --target wasm32-unknown-unknown -p range-proof-wasm
 wasm-bindgen --target nodejs --out-dir bindings/wasm/pkg-node \
   --out-name range_proof target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
-node bindings/wasm/test/parity.mjs                    # 42 checks
+node bindings/wasm/test/parity.mjs                    # 52 checks
+
+wasm-bindgen --target web --out-dir bindings/wasm/pkg-web \
+  --out-name range_proof target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
+node bindings/wasm/test/web.mjs                       # 8 checks
 ```
 
 Heavy builds belong on the M4, not the 16 GB M1.

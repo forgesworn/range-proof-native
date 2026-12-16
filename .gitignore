@@ -1,4 +1,6 @@
 /target
 bindings/node/range-proof.node
-bindings/wasm/pkg-node/
-bindings/wasm/pkg-web/
+bindings/wasm/pkg-node/*
+!bindings/wasm/pkg-node/package.json
+bindings/wasm/pkg-web/*
+!bindings/wasm/pkg-web/package.json

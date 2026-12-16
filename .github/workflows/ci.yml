@@ -36,3 +36,7 @@ jobs:
             --out-name range_proof \
             target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
           node bindings/wasm/test/parity.mjs
+          wasm-bindgen --target web --out-dir bindings/wasm/pkg-web \
+            --out-name range_proof \
+            target/wasm32-unknown-unknown/release/range_proof_wasm.wasm
+          node bindings/wasm/test/web.mjs

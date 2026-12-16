@@ -1,0 +1,18 @@
+{
+  "name": "@forgesworn/range-proof-wasm",
+  "version": "0.1.0",
+  "description": "WebAssembly build of @forgesworn/range-proof: same proofs, same bytes",
+  "license": "MIT",
+  "exports": {
+    ".": "./js/web.mjs",
+    "./node": "./js/native.mjs"
+  },
+  "files": [
+    "js",
+    "pkg-web",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node test/parity.mjs && node test/web.mjs"
+  }
+}

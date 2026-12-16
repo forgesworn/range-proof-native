@@ -1,10 +1,8 @@
-'use strict';
-
 // JSON serialisation with the reference's exact validation. Point and scalar
 // checks are delegated to the native binding so both implementations agree on
 // what a valid encoding is.
 
-const { ValidationError } = require('./errors.js');
+import { ValidationError } from './errors.mjs';
 
 const MAX_CONTEXT_BYTES = 1024;
 const encoder = new TextEncoder();
@@ -152,4 +150,4 @@ function makeSerializers({ isValidCompressedPoint, isCanonicalScalarHex }) {
   return { serializeRangeProof, deserializeRangeProof };
 }
 
-module.exports = { makeSerializers };
+export { makeSerializers };

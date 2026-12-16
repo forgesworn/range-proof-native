@@ -1,5 +1,3 @@
-'use strict';
-
 // Wire codec shared by the wasm wrapper. Must match
 // bindings/wasm/src/codec.rs byte for byte.
 
@@ -197,4 +195,4 @@ function encodeCommitInput(value, blinding) {
   return concat([u64(value, 'value'), scalarBytes(blinding.toString(16))]);
 }
 
-module.exports = { encodeCreateInput, encodeProof, decodeProof, encodeCommitInput, scalarHex, scalarBytes, N };
+export { encodeCreateInput, encodeProof, decodeProof, encodeCommitInput, scalarHex, scalarBytes, N };
