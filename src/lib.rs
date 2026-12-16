@@ -13,6 +13,7 @@
 //! - `verify_range_proof` takes the commitment from the proof. Callers must
 //!   anchor it to externally known state.
 
+pub mod comb;
 pub mod hash;
 pub mod point;
 pub mod proof;

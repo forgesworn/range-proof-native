@@ -1,9 +1,6 @@
 // WebAssembly throughput, for comparison with the native binding.
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import * as native from '../js/native.mjs';
 
-const require = createRequire(import.meta.url);
-const native = require('../bindings/wasm/js/native.js');
 const ref = await import(new URL('../../range-proof/dist/index.js', import.meta.url).href);
 
 function time(fn, n) {

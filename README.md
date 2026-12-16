@@ -58,10 +58,10 @@ Same machine (M4 Max), single-threaded, light load, Node v24.14.0:
 
 | operation | TypeScript | Rust core | Node binding | wasm |
 |---|---|---|---|---|
-| prove 32-bit range | 333.3 ms | 5.72 ms | 5.80 ms | 16.1 ms |
-| verify 32-bit range | 408.5 ms | 4.95 ms | 4.87 ms | 13.7 ms |
-| prove 18+ (132 range) | 89.0 ms | 1.58 ms | | |
-| verify 18+ | 114.8 ms | 1.30 ms | | |
+| prove 32-bit range | 333.3 ms | 4.14 ms | 4.03 ms | 11.1 ms |
+| verify 32-bit range | 408.5 ms | 4.80 ms | 4.95 ms | 12.5 ms |
+| prove 18+ (132 range) | 89.0 ms | 1.11 ms | | |
+| verify 18+ | 114.8 ms | 1.29 ms | | |
 
 The gap comes from fixed-base work: the reference performs roughly 390 scalar
 multiplications per 32-bit verification, 130 of them by H, every one through a
@@ -69,11 +69,15 @@ generic window-1 routine. The
 wasm build gives up about 2.8x to native and still beats the reference by
 20-30x; the wasm artifact is 155 KB, 52 KB gzipped.
 
-Remaining headroom, in order of value: a signed radix-16 comb table for H
-(another 25-30% of prove, but it reimplements k256's constant-time
-decomposition and needs review); Horner-style reductions already taken; and
-about 1.5 ms of the wasm gap is JavaScript hex handling in the codec that can be
-rewritten without BigInt.
+Hultiplications by H go through a fixed-base radix-16 comb (`src/comb.rs`):
+64 mixed additions against precomputed affine multiples instead of k256's 128
+doublings and 66 additions, with a constant-time 16-way scan per digit and a
+complete, exception-free addition formula. The table costs roughly 100 KB and
+about 20 ms once per process to derive.
+
+Remaining headroom is small: about 1.5 ms of the wasm gap is JavaScript hex
+handling in the codec, and the verifier's variable-base multiplications cannot
+be batched because each Fiat-Shamir challenge depends on its own R1 and R2.
 
 ## Correctness and security notes
 
