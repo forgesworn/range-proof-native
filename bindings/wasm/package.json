@@ -4,11 +4,14 @@
   "description": "WebAssembly build of @forgesworn/range-proof: same proofs, same bytes",
   "license": "MIT",
   "exports": {
-    ".": "./js/web.mjs",
-    "./node": "./js/native.mjs"
+    ".": "./js/web.mjs"
   },
   "files": [
-    "js",
+    "js/web.mjs",
+    "js/api.mjs",
+    "js/codec.mjs",
+    "js/errors.mjs",
+    "js/serialize.mjs",
     "pkg-web",
     "README.md"
   ],
