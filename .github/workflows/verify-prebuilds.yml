@@ -1,17 +1,23 @@
 name: verify-prebuilds
 
-# Rebuilds the three hosted-runner prebuilds from source and fails if the
-# committed binary differs. Callers: CI on every push, and the native release
-# so a tag cannot publish binaries nobody can rebuild.
+# Rebuilds the committed prebuilds from source and fails if any binary differs.
+# Callers: CI on every push, and the native release so a tag cannot publish
+# binaries nobody can rebuild.
 #
-# The macOS pair is verified on the M4 with the same script; hosted macOS
-# runners queued for long enough to strand the arm64 job at provisioning.
+# The macOS pair runs on a self-hosted runner, because this account has no
+# hosted macOS runners. That job sits behind `darwin: true`, which only the
+# dispatched release workflow sets: a self-hosted runner must never be
+# reachable from a pull_request job on a public repository.
 
 on:
   workflow_call:
     inputs:
       upload:
         description: Upload each rebuilt binary as an artifact
+        type: boolean
+        default: false
+      darwin:
+        description: Also rebuild and verify the two macOS prebuilds on the self-hosted runner
         type: boolean
         default: false
 
