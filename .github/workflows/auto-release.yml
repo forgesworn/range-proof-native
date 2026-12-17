@@ -10,4 +10,4 @@ permissions:
 
 jobs:
   auto-release:
-    uses: forgesworn/anvil/.github/workflows/auto-release.yml@ac7727cccb5d4ac7ad0aa71b1b775e6120a369b3
+    uses: forgesworn/anvil/.github/workflows/auto-release.yml@4d91c690864fb38fcc0b7dd6a5cc8f6e2c2e546b
