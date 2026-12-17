@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   release:
-    uses: forgesworn/anvil/.github/workflows/release.yml@07d2b6346a641e168d82a45319b2051a10235a8b
+    uses: forgesworn/anvil/.github/workflows/release.yml@b8369677e8d589a1175d8298e00c3db0bf3ac5ac
     with:
       tag: ${{ inputs.tag }}
       package-json: bindings/node/package.json
