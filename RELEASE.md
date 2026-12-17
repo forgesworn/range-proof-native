@@ -46,12 +46,28 @@ handling.
 
 ## What provenance covers
 
-The attestation covers the tarball CI packed, not the binaries inside it. The
-five prebuilds are committed artefacts, so the claim is "this tarball was built
-from this repository at this commit", not "these binaries were compiled by this
-workflow". Closing that gap means rebuilding the prebuilds on the runner and
-diffing them against the committed ones before packing, which is a separate
-change.
+The attestation covers the tarball CI packed. Since 0.1.2 it also covers the
+binaries inside it, because they are reproducible: `release-native.yml` refuses
+to publish unless every hosted prebuild rebuilds byte for byte from that tag.
+
+Three things make the bytes reproducible: `rust-toolchain.toml` pins rustc,
+`scripts/build-prebuild.sh` remaps absolute build paths out of the binary, and
+Windows PE timestamps plus the CodeView GUID are blanked
+(`scripts/normalise-pe.py`) because the PDB never ships.
+
+The macOS pair is verified by hand on the M4 with the same script; hosted macOS
+runners queued long enough to strand the arm64 job at provisioning, so the
+release gate covers the three hosted targets only. Build both darwin keys and
+confirm the hashes are unchanged before tagging:
+
+```sh
+bash scripts/build-prebuild.sh darwin-arm64
+bash scripts/build-prebuild.sh darwin-x64 x86_64-apple-darwin
+git status --porcelain bindings/node/prebuilds   # must be empty
+```
+
+That command printing nothing is the whole check: a changed binary shows up as
+a modified file, and an unchanged one does not.
 
 ## Settled: one package, five prebuilds
 
