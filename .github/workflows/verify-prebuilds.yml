@@ -1,0 +1,77 @@
+name: verify-prebuilds
+
+# Rebuilds the three hosted-runner prebuilds from source and fails if the
+# committed binary differs. Callers: CI on every push, and the native release
+# so a tag cannot publish binaries nobody can rebuild.
+#
+# The macOS pair is verified on the M4 with the same script; hosted macOS
+# runners queued for long enough to strand the arm64 job at provisioning.
+
+on:
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload each rebuilt binary as an artifact
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            key: linux-x64-gnu
+          - os: ubuntu-24.04
+            key: linux-arm64-gnu
+            target: aarch64-unknown-linux-gnu
+          - os: windows-2022
+            key: win32-x64-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          # rust-toolchain.toml pins the channel, so this installs exactly that
+          # version rather than whatever "stable" means today.
+          rustup show active-toolchain
+          if [ -n "${{ matrix.target }}" ]; then
+            rustup target add "${{ matrix.target }}"
+            sudo apt-get update
+            sudo apt-get install -y gcc-aarch64-linux-gnu
+          fi
+
+      - name: Rebuild
+        shell: bash
+        run: bash scripts/build-prebuild.sh "${{ matrix.key }}" "${{ matrix.target }}"
+
+      - name: Compare with the committed binary
+        # Provenance only covers the shipped binaries if anyone can rebuild them
+        # and get the same bytes. A mismatch means the committed binary no longer
+        # corresponds to this source, or the toolchain has drifted. Both block a
+        # release, so fail loudly and name the culprit.
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="bindings/node/prebuilds/${{ matrix.key }}/range-proof.node"
+          committed="$(git show "HEAD:$path" | sha256sum | cut -d' ' -f1)"
+          rebuilt="$(sha256sum "$path" | cut -d' ' -f1)"
+          echo "committed: $committed"
+          echo "rebuilt:   $rebuilt"
+          if [ "$committed" != "$rebuilt" ]; then
+            echo "::error::${{ matrix.key }} prebuild does not match a fresh build. Run scripts/build-prebuild.sh ${{ matrix.key }} ${{ matrix.target }} and commit the result."
+            exit 1
+          fi
+
+      - if: ${{ inputs.upload }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: prebuild-${{ matrix.key }}
+          path: bindings/node/prebuilds/${{ matrix.key }}/range-proof.node
+          if-no-files-found: error

@@ -18,7 +18,13 @@ permissions:
   id-token: write
 
 jobs:
+  # A tag must not publish binaries nobody can rebuild, so verify every
+  # committed prebuild against a fresh build before anvil packs anything.
+  verify-prebuilds:
+    uses: ./.github/workflows/verify-prebuilds.yml
+
   release:
+    needs: verify-prebuilds
     uses: forgesworn/anvil/.github/workflows/release.yml@4d91c690864fb38fcc0b7dd6a5cc8f6e2c2e546b
     with:
       tag: ${{ inputs.tag }}
