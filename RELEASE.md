@@ -55,23 +55,43 @@ Three things make the bytes reproducible: `rust-toolchain.toml` pins rustc,
 Windows PE timestamps plus the CodeView GUID are blanked
 (`scripts/normalise-pe.py`) because the PDB never ships.
 
-The macOS pair cannot be verified in CI: this account has no hosted macOS
-runners (`macos-14` is rejected as an unsupported configuration), so the two
-darwin binaries are only ever built on a Mac with the Apple SDK. That gap is
-closed by cutting releases with a script instead of by hand:
+The macOS pair runs on a self-hosted runner (`m4-darwin`), because this
+account has no hosted macOS runners: GitHub rejects `macos-14` as an
+unsupported configuration. One arm64 machine builds both keys, since the Apple
+SDK cross-compiles to x86_64.
+
+That job is reachable only from the release workflow, which a maintainer
+dispatches. Never put the `m4-darwin` label on a `pull_request` job: on a
+public repository that would let a fork run code on the machine.
+
+Cut releases with the script rather than by hand:
 
 ```sh
 scripts/release-native.sh 0.1.3             # bump, tag, push, dispatch
 scripts/release-native.sh 0.1.3 --dry-run   # same, but publish nothing
-scripts/release-native.sh --check           # rebuild darwin and compare only
+scripts/release-native.sh --check           # local darwin rebuild only
 ```
 
 The script rebuilds both darwin keys and refuses to tag unless the committed
-binaries are exactly what it produced, then checks the version has a changelog
+binaries are exactly what it produced, checks the version has a changelog
 section, that main is clean and level with origin, that the tag is unused, and
 finally that the pushed tag points at the commit it just pushed. That last check
 exists because `native-v0.1.2` was first tagged on a commit that a rebase had
 left behind.
+
+Runner setup, once per machine:
+
+```sh
+mkdir -p ~/actions-runner && cd ~/actions-runner
+curl -fsSLO https://github.com/actions/runner/releases/download/v2.334.0/actions-runner-osx-arm64-2.334.0.tar.gz
+tar -xzf actions-runner-osx-arm64-2.334.0.tar.gz
+./config.sh --url https://github.com/forgesworn/range-proof-native \
+  --token <registration token> --labels m4-darwin --unattended --replace
+./svc.sh install && ./svc.sh start
+```
+
+`gh api -X POST repos/forgesworn/range-proof-native/actions/runners/registration-token --jq .token`
+prints the token, which expires within an hour.
 
 ## Settled: one package, five prebuilds
 
