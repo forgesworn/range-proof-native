@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.2
+
+Binaries rebuilt so anyone can reproduce them, which is what lets the SLSA
+attestation cover them and not just the tarball.
+
+- `rust-toolchain.toml` pins rustc, and every prebuild is built by
+  `scripts/build-prebuild.sh`, which remaps absolute build paths.
+- Windows PE timestamps and the CodeView GUID are blanked, so two builds
+  of the same source are byte-identical.
+- The release workflow now rebuilds every hosted prebuild and refuses to
+  publish if any differs from the committed binary.
+
 ## 0.1.1
 
 First release published from CI through anvil, with an SLSA provenance
