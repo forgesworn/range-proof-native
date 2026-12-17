@@ -22,6 +22,10 @@ jobs:
   # committed prebuild against a fresh build before anvil packs anything.
   verify-prebuilds:
     uses: ./.github/workflows/verify-prebuilds.yml
+    with:
+      # The m4-darwin runner is registered and online; this job is the only
+      # thing that verifies the darwin binaries CI cannot build.
+      darwin: true
 
   release:
     needs: verify-prebuilds
