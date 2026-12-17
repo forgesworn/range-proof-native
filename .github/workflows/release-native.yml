@@ -22,6 +22,8 @@ jobs:
   # committed prebuild against a fresh build before anvil packs anything.
   verify-prebuilds:
     uses: ./.github/workflows/verify-prebuilds.yml
+    with:
+      darwin: true
 
   release:
     needs: verify-prebuilds

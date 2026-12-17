@@ -1,17 +1,22 @@
 name: verify-prebuilds
 
-# Rebuilds the three hosted-runner prebuilds from source and fails if the
-# committed binary differs. Callers: CI on every push, and the native release
-# so a tag cannot publish binaries nobody can rebuild.
+# Rebuilds the committed prebuilds from source and fails if any binary differs.
+# Callers: CI on every push, and the native release so a tag cannot publish
+# binaries nobody can rebuild.
 #
-# The macOS pair is verified on the M4 with the same script; hosted macOS
-# runners queued for long enough to strand the arm64 job at provisioning.
+# macOS is behind `darwin: true` because hosted macOS runners queue far longer
+# than the Linux and Windows ones. CI leaves it off to keep every push fast; the
+# release gate turns it on, so no tag ships an unverified darwin binary.
 
 on:
   workflow_call:
     inputs:
       upload:
         description: Upload each rebuilt binary as an artifact
+        type: boolean
+        default: false
+      darwin:
+        description: Also rebuild and verify the two macOS prebuilds
         type: boolean
         default: false
 
@@ -76,3 +81,40 @@ jobs:
             exit 1
           fi
 
+
+  verify-darwin:
+    if: ${{ inputs.darwin }}
+    # One arm64 runner builds both macOS keys: the Apple SDK cross-compiles to
+    # x86_64, which is also how they are built by hand on the M4.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust toolchain
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          rustup target add x86_64-apple-darwin
+
+      - name: Rebuild
+        run: |
+          set -euo pipefail
+          bash scripts/build-prebuild.sh darwin-arm64
+          bash scripts/build-prebuild.sh darwin-x64 x86_64-apple-darwin
+
+      - name: Compare with the committed binaries
+        run: |
+          set -euo pipefail
+          failed=0
+          for key in darwin-arm64 darwin-x64; do
+            path="bindings/node/prebuilds/$key/range-proof.node"
+            committed="$(git show "HEAD:$path" | shasum -a 256 | cut -d' ' -f1)"
+            rebuilt="$(shasum -a 256 "$path" | cut -d' ' -f1)"
+            echo "$key committed: $committed"
+            echo "$key rebuilt:   $rebuilt"
+            if [ "$committed" != "$rebuilt" ]; then
+              echo "::error::$key prebuild does not match a fresh build."
+              failed=1
+            fi
+          done
+          exit "$failed"
