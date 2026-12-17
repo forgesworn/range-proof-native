@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-17)
+
+### Features
+
+- verify committed prebuilds against a fresh build
+
+
+
 ## 0.2.2 (2026-12-16)
 
 ### Bug Fixes
