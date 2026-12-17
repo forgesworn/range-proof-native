@@ -64,6 +64,13 @@ That job is reachable only from the release workflow, which a maintainer
 dispatches. Never put the `m4-darwin` label on a `pull_request` job: on a
 public repository that would let a fork run code on the machine.
 
+The darwin binaries are path-dependent. Cargo mixes the workspace path into
+each crate's metadata hash, so a build under `~/actions-runner/_work` does not
+match one under `~/WebstormProjects`, even with paths remapped. The runner's
+checkout is therefore the canonical build location: if the runner is reinstalled
+somewhere else, the gate will report a mismatch and the darwin binaries need
+rebuilding and committing from the new path.
+
 Cut releases with the script rather than by hand:
 
 ```sh
