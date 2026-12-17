@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+The darwin binaries are now the ones the release gate rebuilds, so all five
+prebuilds are verified on every release rather than three.
+
+- Prebuild verification covers the macOS pair on a self-hosted runner.
+- The darwin binaries were rebuilt in the runner's checkout: cargo's metadata
+  hash includes the workspace path, so a build elsewhere produces different
+  bytes even with paths remapped.
+
 ## 0.1.2
 
 Binaries rebuilt so anyone can reproduce them, which is what lets the SLSA
