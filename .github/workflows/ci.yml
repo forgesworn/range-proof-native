@@ -30,6 +30,9 @@ jobs:
 
       - name: wasm binding
         run: |
+          # rust-toolchain.toml pins the channel, so the target has to be added
+          # to that toolchain rather than to whatever "stable" happens to be.
+          rustup target add wasm32-unknown-unknown
           cargo install wasm-bindgen-cli --version 0.2.129 --locked
           cargo build --release --target wasm32-unknown-unknown -p range-proof-wasm
           wasm-bindgen --target nodejs --out-dir pkg-node \
@@ -51,56 +54,11 @@ jobs:
           node test/web.mjs
 
   prebuilds:
-    # Builds the binaries that ship inside the package. The macOS pair is built
-    # on the M4 and committed; these three come from hosted runners.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            key: linux-x64-gnu
-          - os: ubuntu-latest
-            key: linux-arm64-gnu
-            target: aarch64-unknown-linux-gnu
-          - os: windows-latest
-            key: win32-x64-msvc
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Rust toolchain
-        shell: bash
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          if [ -n "${{ matrix.target }}" ]; then rustup target add "${{ matrix.target }}"; fi
-
-      - name: Build
-        shell: bash
-        run: |
-          set -euo pipefail
-          target="${{ matrix.target }}"
-          if [ -n "$target" ]; then
-            sudo apt-get update
-            sudo apt-get install -y gcc-aarch64-linux-gnu
-            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-            cargo build --release -p range-proof-node --target "$target"
-            built="target/$target/release/librange_proof_node.so"
-          elif [ "$RUNNER_OS" = "Windows" ]; then
-            cargo build --release -p range-proof-node
-            built="target/release/range_proof_node.dll"
-          else
-            cargo build --release -p range-proof-node
-            built="target/release/librange_proof_node.so"
-          fi
-          mkdir -p "bindings/node/prebuilds/${{ matrix.key }}"
-          cp "$built" "bindings/node/prebuilds/${{ matrix.key }}/range-proof.node"
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: prebuild-${{ matrix.key }}
-          path: bindings/node/prebuilds/${{ matrix.key }}/range-proof.node
-          if-no-files-found: error
+    # Rebuilds each committed binary from source and fails on any byte
+    # difference, so a prebuild cannot drift from the code it ships with.
+    uses: ./.github/workflows/verify-prebuilds.yml
+    with:
+      upload: true
 
   platforms:
     # Proves the addon compiles and passes its parity suite on each platform a
