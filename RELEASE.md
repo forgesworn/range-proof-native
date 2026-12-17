@@ -55,19 +55,23 @@ Three things make the bytes reproducible: `rust-toolchain.toml` pins rustc,
 Windows PE timestamps plus the CodeView GUID are blanked
 (`scripts/normalise-pe.py`) because the PDB never ships.
 
-The macOS pair is verified by hand on the M4 with the same script; hosted macOS
-runners queued long enough to strand the arm64 job at provisioning, so the
-release gate covers the three hosted targets only. Build both darwin keys and
-confirm the hashes are unchanged before tagging:
+The macOS pair cannot be verified in CI: this account has no hosted macOS
+runners (`macos-14` is rejected as an unsupported configuration), so the two
+darwin binaries are only ever built on a Mac with the Apple SDK. That gap is
+closed by cutting releases with a script instead of by hand:
 
 ```sh
-bash scripts/build-prebuild.sh darwin-arm64
-bash scripts/build-prebuild.sh darwin-x64 x86_64-apple-darwin
-git status --porcelain bindings/node/prebuilds   # must be empty
+scripts/release-native.sh 0.1.3             # bump, tag, push, dispatch
+scripts/release-native.sh 0.1.3 --dry-run   # same, but publish nothing
+scripts/release-native.sh --check           # rebuild darwin and compare only
 ```
 
-That command printing nothing is the whole check: a changed binary shows up as
-a modified file, and an unchanged one does not.
+The script rebuilds both darwin keys and refuses to tag unless the committed
+binaries are exactly what it produced, then checks the version has a changelog
+section, that main is clean and level with origin, that the tag is unused, and
+finally that the pushed tag points at the commit it just pushed. That last check
+exists because `native-v0.1.2` was first tagged on a commit that a rebase had
+left behind.
 
 ## Settled: one package, five prebuilds
 
