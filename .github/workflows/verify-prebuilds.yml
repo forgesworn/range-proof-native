@@ -76,3 +76,44 @@ jobs:
             exit 1
           fi
 
+
+  verify-darwin:
+    if: ${{ inputs.darwin }}
+    # Self-hosted, because hosted macOS is unavailable for this account. One
+    # arm64 machine builds both darwin keys: the Apple SDK cross-compiles to
+    # x86_64, which is also how they are built by hand.
+    #
+    # The `m4-darwin` label is deliberately only referenced from jobs that a
+    # maintainer dispatches. Never attach it to a pull_request workflow: on a
+    # public repository that would let a fork run code on the machine.
+    runs-on: [self-hosted, macOS, m4-darwin]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rebuild
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          rustup target add x86_64-apple-darwin
+          bash scripts/build-prebuild.sh darwin-arm64
+          bash scripts/build-prebuild.sh darwin-x64 x86_64-apple-darwin
+
+      - name: Compare with the committed binaries
+        run: |
+          set -euo pipefail
+          failed=0
+          for key in darwin-arm64 darwin-x64; do
+            path="bindings/node/prebuilds/$key/range-proof.node"
+            committed="$(git show "HEAD:$path" | shasum -a 256 | cut -d' ' -f1)"
+            rebuilt="$(shasum -a 256 "$path" | cut -d' ' -f1)"
+            echo "$key committed: $committed"
+            echo "$key rebuilt:   $rebuilt"
+            if [ "$committed" != "$rebuilt" ]; then
+              echo "::error::$key prebuild does not match a fresh build."
+              failed=1
+            fi
+          done
+          exit "$failed"
