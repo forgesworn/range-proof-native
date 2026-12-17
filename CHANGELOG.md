@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 (2026-12-17)
+
+### Bug Fixes
+
+- declare the darwin input the release workflow passes
+
+
+
 ## 0.5.0 (2026-12-17)
 
 ### Features
