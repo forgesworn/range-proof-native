@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (2026-12-17)
+
+### Features
+
+- verify darwin prebuilds on a self-hosted M4 runner
+
+
+
 ## 0.4.0 (2026-12-17)
 
 ### Features
