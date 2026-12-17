@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-17)
+
+### Features
+
+- cut native releases with a script that gates the tag
+
+
+
 ## 0.3.0 (2026-12-17)
 
 ### Features

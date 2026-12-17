@@ -1,6 +1,6 @@
 {
   "name": "@forgesworn/range-proof-wasm",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "WebAssembly build of @forgesworn/range-proof: same proofs, same bytes",
   "license": "MIT",
   "exports": {
