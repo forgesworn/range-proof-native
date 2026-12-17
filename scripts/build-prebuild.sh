@@ -62,6 +62,14 @@ out="bindings/node/prebuilds/$key/range-proof.node"
 mkdir -p "$(dirname "$out")"
 cp "$built" "$out"
 
+# A PE image carries the linker's build time and a per-build PDB GUID, so two
+# otherwise identical builds never match byte for byte. Blank those fields;
+# the PDB is not shipped, so nothing that loads the addon is affected.
+if [[ "$key" == win32-* ]]; then
+  python="$(command -v python3 || command -v python)"
+  "$python" "$root/scripts/normalise-pe.py" "$out"
+fi
+
 case "$(uname -s)" in
   Darwin) shasum -a 256 "$out" | awk '{print $1}' ;;
   *)      sha256sum "$out" | awk '{print $1}' ;;
