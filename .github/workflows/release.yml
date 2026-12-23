@@ -14,6 +14,6 @@ permissions:
 
 jobs:
   release:
-    uses: forgesworn/anvil/.github/workflows/release.yml@4d91c690864fb38fcc0b7dd6a5cc8f6e2c2e546b
+    uses: forgesworn/anvil/.github/workflows/release.yml@374a4e04f55d7232323f360ffb1721e393d466b8 # v0.12.0
     with:
       tag: ${{ inputs.tag }}
